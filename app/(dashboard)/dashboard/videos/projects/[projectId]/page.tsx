@@ -4,6 +4,7 @@ import { ProjectWorkspace } from "@/components/dashboard/project/project-workspa
 import { getProjectView, listAvatarOptions, listPublicAvatarOptions, ProjectError } from "@/lib/projects/service";
 import { refreshIfInProgress } from "@/lib/heygen/generate-video";
 import { backgroundsEnabledFor, withBackgroundAccess } from "@/lib/backgrounds/access";
+import { pixabayConfigured } from "@/lib/backgrounds/pixabay";
 
 export const metadata = {
   title: "Video project | YouMimic Portal",
@@ -51,6 +52,7 @@ export default async function VideoProjectPage({ params }: { params: Promise<{ p
       avatars={avatars}
       canViewCost={!!session.user.adminRole && !session.user.clientModeEnabled}
       userId={session.user.id}
+      stockBackgrounds={pixabayConfigured()}
     />
   );
 }

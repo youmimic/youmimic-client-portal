@@ -665,16 +665,23 @@ enum BackgroundMediaKind {
 // it without signing in). Shared by every scene that uses it; a single
 // avatar video records the URL it was rendered with instead.
 model BackgroundMedia {
-  id          String              @id @default(cuid())
-  userId      String
-  kind        BackgroundMediaKind
-  url         String
-  contentType String
-  sizeBytes   Int
+  id           String              @id @default(cuid())
+  userId       String
+  kind         BackgroundMediaKind
+  url          String
+  contentType  String
+  sizeBytes    Int
   // Adjusted copies of a photo (darken/warmth/saturation/blur), keyed by
   // lib/backgrounds/adjust.ts adjustKey -> URL. The original is never changed.
-  renditions  Json?
-  createdAt   DateTime            @default(now())
+  renditions   Json?
+  // Where a stock background came from (null for the user's own uploads):
+  // provider ("pixabay"), its id, its page link and the contributor, kept
+  // for licence questions and an optional credit line.
+  source       String?
+  sourceId     String?
+  sourceUrl    String?
+  sourceCredit String?
+  createdAt    DateTime            @default(now())
 
   user   User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   scenes VideoScene[]

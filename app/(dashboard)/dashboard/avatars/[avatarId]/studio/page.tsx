@@ -12,6 +12,7 @@ import { VIDEO_ASPECT_RATIOS } from "@/lib/validations/video";
 import { NewProjectButton } from "@/components/dashboard/project/new-project-button";
 import { avatarAccessWhere } from "@/lib/avatar-access";
 import { backgroundsEnabledFor } from "@/lib/backgrounds/access";
+import { pixabayConfigured } from "@/lib/backgrounds/pixabay";
 
 export const metadata = {
   title: "Create video | YouMimic Portal",
@@ -171,6 +172,7 @@ export default async function AvatarStudioPage({
           resetFrom={initial ? from : undefined}
           canViewCost={!!session.user.adminRole && !session.user.clientModeEnabled}
           userId={session.user.id}
+          stockBackgrounds={pixabayConfigured()}
         />
       ) : (
         <Card>

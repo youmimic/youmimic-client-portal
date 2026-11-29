@@ -77,6 +77,7 @@ export function ProjectWorkspace({
   avatars,
   canViewCost,
   userId,
+  stockBackgrounds = false,
 }: {
   initial: ProjectView;
   avatars: AvatarOption[];
@@ -84,6 +85,8 @@ export function ProjectWorkspace({
   // Names the user's own upload folder for background photos/videos (the
   // server only issues upload tokens for that folder).
   userId: string;
+  // Whether the free stock background library (Pixabay) is configured.
+  stockBackgrounds?: boolean;
 }) {
   const router = useRouter();
   const [project, setProject] = useState<ProjectView>(initial);
@@ -1115,6 +1118,7 @@ export function ProjectWorkspace({
                   userId={userId}
                   onBackgroundChange={(media) => setSceneBackground(activeScene.id, media)}
                   onBackgroundAdjustChange={(adjust) => setSceneBackgroundAdjust(activeScene.id, adjust)}
+                  stockBackgrounds={stockBackgrounds}
                   onSlideImageChange={(image) => setSceneSlide(activeScene.id, image)}
                 />
               ) : (

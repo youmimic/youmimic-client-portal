@@ -6,6 +6,7 @@ import { ImageUp, Loader2, TriangleAlert, Video as VideoIcon, X } from "lucide-r
 import { Button } from "@/components/ui/button";
 import type { BackgroundMediaRef } from "@/lib/projects/rules";
 import { DEFAULT_ADJUST, isDefaultAdjust, svgColourMatrixValues, type BackgroundAdjust } from "@/lib/backgrounds/adjust";
+import { StockBackgroundBrowser } from "@/components/dashboard/stock-background-browser";
 import { cn } from "@/lib/utils";
 
 // Same limits the server enforces (lib/backgrounds/media.ts), checked here
@@ -44,6 +45,7 @@ export function BackgroundPicker({
   adjust,
   onAdjustChange,
   cutoutUrl,
+  stockBackgrounds,
 }: {
   userId: string;
   value: BackgroundMediaRef | null;
@@ -62,6 +64,8 @@ export function BackgroundPicker({
   // over the background so the preview shows the avatar in front of it, as
   // the video will. The adjustments only change the background layer.
   cutoutUrl?: string | null;
+  // Offer the free stock library (Pixabay), when it's configured.
+  stockBackgrounds?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -255,6 +259,9 @@ export function BackgroundPicker({
                   <VideoIcon className="h-3.5 w-3.5" aria-hidden="true" />
                   {value?.kind === "VIDEO" ? "Replace video" : "Use a video"}
                 </Button>
+                {stockBackgrounds && (
+                  <StockBackgroundBrowser disabled={disabled || uploading} onPick={(media) => onChange(media)} />
+                )}
               </>
             )}
             {value && (

@@ -198,6 +198,7 @@ export function VideoWorkspace({
   resetFrom,
   canViewCost,
   userId,
+  stockBackgrounds = false,
 }: {
   avatarId: string;
   avatarName: string;
@@ -217,6 +218,8 @@ export function VideoWorkspace({
   // The signed-in user, naming their upload folder for background photos and
   // videos. Without it (the admin "Test avatar" action) no background option.
   userId?: string;
+  // Whether the free stock background library (Pixabay) is configured.
+  stockBackgrounds?: boolean;
 }) {
   const router = useRouter();
   const firstReadyLookId = looks.find((l) => l.status === "ready")?.id ?? null;
@@ -559,6 +562,7 @@ export function VideoWorkspace({
                 adjust={backgroundAdjust}
                 onAdjustChange={setBackgroundAdjust}
                 cutoutUrl={looks.find((l) => l.id === lookId)?.cutoutUrl ?? null}
+                stockBackgrounds={stockBackgrounds}
               />
             )}
 

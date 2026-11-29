@@ -600,6 +600,7 @@ export function SceneEditor({
   userId,
   onBackgroundChange,
   onBackgroundAdjustChange,
+  stockBackgrounds,
 }: {
   scene: SceneData;
   number: number;
@@ -618,6 +619,7 @@ export function SceneEditor({
   userId: string;
   onBackgroundChange: (media: BackgroundMediaRef | null) => void;
   onBackgroundAdjustChange: (adjust: BackgroundAdjust | null) => void;
+  stockBackgrounds?: boolean;
 }) {
   const resolved = resolveScene(scene, defaults);
   const errors = issues.filter((i) => i.severity === "error");
@@ -678,6 +680,7 @@ export function SceneEditor({
                 adjust={scene.backgroundAdjust}
                 onAdjustChange={onBackgroundAdjustChange}
                 cutoutUrl={effectiveLook(avatars, resolved.avatarId, resolved.avatarLookId)?.cutoutUrl ?? null}
+                stockBackgrounds={stockBackgrounds}
               />
 
               {firstBlank && (
