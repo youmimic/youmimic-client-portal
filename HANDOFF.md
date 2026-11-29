@@ -1,6 +1,10 @@
 # HANDOFF.md
 
-## Session: Cut-out previews + backgrounds launch switch — 2026-11-27 (latest)
+## Session: Free stock backgrounds (Pixabay) — 2026-11-28 (latest)
+
+Branch `feature/pixabay-backgrounds` (stacked on `feature/avatar-cutouts`). A "Browse free backgrounds" dialog in the Background box searches Pixabay through our server (key server-side, results cached 24 h as Pixabay requires) and copies a picked photo/video into the user's own background folder (no hotlinking), recording source/id/page/contributor. Hidden unless `PIXABAY_API_KEY` is set. Migration `20261128120000_background_media_source` (branch only). Tests 478 pass; live search not yet tried (no key). Detail in `updates/2026-11-28-pixabay-backgrounds.md`.
+
+## Session: Cut-out previews + backgrounds launch switch — 2026-11-27
 
 Branch `feature/avatar-cutouts` (stacked on `feature/avatar-backgrounds`). Transparent 1 s provider clips → first-frame PNG cut-outs per look, worked through by a new 10-minute cron (`/api/internal/looks/cutouts`), layered over the chosen background in both editors. New `AppSetting` table with two admin switches on /admin/avatars: **Backgrounds for clients** (launch switch, off = admins only, enforced server-side) and **automatic cut-outs for new looks** (off), plus a backfill button. A successful cut-out marks an unchecked look as background-supported. Migration `20261127120000_avatar_cutouts` (branch only). Verified live on the Neon branch with Neil L03/L04. Detail in `updates/2026-11-27-cutout-previews.md`.
 
