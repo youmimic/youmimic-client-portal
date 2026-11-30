@@ -1,4 +1,5 @@
 import type { VideoEngine, VideoGenerationStatus, VideoProjectStatus, WatermarkPosition } from "@/app/generated/prisma/enums";
+import { friendlyVideoError } from "@/lib/video-errors";
 import prisma from "@/lib/prisma";
 import {
   createHeyGenStudioVideo,
@@ -373,7 +374,9 @@ export async function generateProject(userId: string, projectId: string, expecte
   } catch (err) {
     await revert();
     const message = err instanceof HeyGenApiError ? err.message : "Unknown error";
-    return { ok: false, code: "HEYGEN_ERROR", error: `Couldn't look up an avatar: ${message}` };
+    // The provider's text is technical; people get a plain message.
+    console.error("Avatar look-up failed:", message);
+    return { ok: false, code: "HEYGEN_ERROR", error: friendlyVideoError(message) };
   }
 
   // Reserve once for the whole video, using the same combined script the
@@ -462,6 +465,7 @@ export async function generateProject(userId: string, projectId: string, expecte
         error: "One of the avatar looks in this video can't be shown on a custom background. Set that scene's background back to Original, or choose another look.",
       };
     }
-    return { ok: false, code: "HEYGEN_ERROR", error: message };
+    // The provider's own text stays on the video row for admins; people get a plain message.
+    return { ok: false, code: "HEYGEN_ERROR", error: friendlyVideoError(message) };
   }
 }

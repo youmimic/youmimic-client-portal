@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { displayIdentity } from "@/lib/presentation";
 import { auth } from "@/auth";
 import prisma from "@/lib/prisma";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
@@ -28,10 +29,8 @@ export default async function DashboardLayout({
 
   return (
     <DashboardShell
-      user={{
-        name: session.user.name,
-        email: session.user.email,
-      }}
+      // Presenting: a demo name and email instead of the admin's own.
+      user={displayIdentity(session.user)}
       enterprise={
         membership
           ? { name: membership.enterprise.name, role: membership.role.name }

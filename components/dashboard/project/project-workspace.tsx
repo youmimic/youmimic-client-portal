@@ -1,5 +1,6 @@
 "use client";
 
+import { FINISH_MOMENT_MS } from "@/components/dashboard/video/estimated-progress";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -106,6 +107,7 @@ export function ProjectWorkspace({
   const [deleteProjectOpen, setDeleteProjectOpen] = useState(false);
   const [checking, setChecking] = useState(false);
   const [pollError, setPollError] = useState<string | null>(null);
+  const [finishing, setFinishing] = useState(false);
 
   const projectId = initial.id;
   const versionRef = useRef(initial.version);
@@ -732,12 +734,16 @@ export function ProjectWorkspace({
     if (!videoId) return;
     try {
       const res = await fetch(`/api/dashboard/videos/${videoId}/refresh`, { method: "POST" });
-      if (!res.ok) {
-        const json = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(json.error ?? `Request failed (${res.status})`);
-      }
+      const json = (await res.json().catch(() => ({}))) as { error?: string; status?: string };
+      if (!res.ok) throw new Error(json.error ?? `Request failed (${res.status})`);
       setPollError(null);
+      // Just finished: show 100% and "Ready" for a moment, then the video.
+      if (json.status === "COMPLETED") {
+        setFinishing(true);
+        await new Promise((resolve) => window.setTimeout(resolve, FINISH_MOMENT_MS));
+      }
       await reload();
+      setFinishing(false);
     } catch (e) {
       setPollError(e instanceof Error ? e.message : "Could not check progress.");
     }
@@ -1004,6 +1010,7 @@ export function ProjectWorkspace({
           project={project}
           checking={checking}
           pollError={pollError}
+          finishing={finishing}
           busy={busy}
           onCheckNow={manualCheck}
           onEdit={() => setMode("editor")}

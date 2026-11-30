@@ -2,11 +2,13 @@
 
 import { useState } from "react";
 import { useSession } from "next-auth/react";
+import { useRouter } from "next/navigation";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 
 export function ClientModeCard({ enabled }: { enabled: boolean }) {
   const { update } = useSession();
+  const router = useRouter();
   const [checked, setChecked] = useState(enabled);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -30,6 +32,11 @@ export function ClientModeCard({ enabled }: { enabled: boolean }) {
     }
 
     await update();
+    // Re-render the server parts too, including the dashboard layout: its
+    // sidebar shows the demo identity while presenting, and layouts are kept
+    // as they are when moving between pages, so without this the old name
+    // stayed until a full reload.
+    router.refresh();
     setSaving(false);
   }
 

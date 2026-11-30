@@ -9,7 +9,7 @@ import { VideoLibrary } from "@/components/dashboard/video/video-library";
 import { NewProjectButton } from "@/components/dashboard/project/new-project-button";
 import { ProjectCard } from "@/components/dashboard/project/project-card";
 import { listProjects } from "@/lib/projects/service";
-import { formatDuration, videoTitle } from "@/lib/video-display";
+import { expectedRenderSeconds, formatDuration, videoTitle, type VideoEngineValue } from "@/lib/video-display";
 import { refreshIfInProgress } from "@/lib/heygen/generate-video";
 
 const VIDEO_LIST_SELECT = {
@@ -25,6 +25,7 @@ const VIDEO_LIST_SELECT = {
   estimatedCostCents: true,
   aspectRatio: true,
   projectId: true,
+  resolution: true,
   avatar: { select: { id: true, name: true } },
 } as const;
 
@@ -179,6 +180,7 @@ export default async function VideosPage({
             errorMessage: v.errorMessage,
             avatarName: v.avatar?.name ?? null,
             projectId: v.projectId,
+            expectedRenderSeconds: expectedRenderSeconds(v.script, v.engine as VideoEngineValue, v.resolution),
           }))}
         />
       )}

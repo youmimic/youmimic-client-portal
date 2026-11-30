@@ -1,5 +1,6 @@
 "use client";
 
+import { videoErrorFor } from "@/lib/video-errors";
 import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, Copy, Download, Pencil, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -10,6 +11,7 @@ import type { ProjectView } from "@/lib/projects/service";
 import {
   ASPECT_RATIO_LABEL,
   estimateGeneration,
+  expectedRenderSeconds,
   formatCents,
   formatDateTime,
   formatDuration,
@@ -35,6 +37,7 @@ export function FinalView({
   project,
   checking,
   pollError,
+  finishing = false,
   busy,
   onCheckNow,
   onEdit,
@@ -47,6 +50,8 @@ export function FinalView({
   project: ProjectView;
   checking: boolean;
   pollError: string | null;
+  // The render just finished: the progress bar shows "Ready" for a moment.
+  finishing?: boolean;
   busy: boolean;
   onCheckNow: () => void;
   onEdit: () => void;
@@ -113,6 +118,9 @@ export function FinalView({
                   elapsedSeconds={elapsed}
                   waitMinutesLow={estimate.waitMinutesLow}
                   waitMinutesHigh={estimate.waitMinutesHigh}
+                  startedAt={video?.createdAt}
+                  done={finishing}
+                  expectedSeconds={expectedRenderSeconds(snapshot.map((s) => s.script).join(" "), project.engine as VideoEngineValue)}
                   canViewTime={canViewCost}
                 />
               )}
@@ -122,8 +130,8 @@ export function FinalView({
                   <div role="alert">
                     <p className="font-medium">This video didn&apos;t finish</p>
                     <p className="max-w-md text-sm text-white/70">
-                      {video.errorMessage ?? "Something went wrong while making it."} Your scenes are still saved. Check
-                      them, then generate again.
+                      {videoErrorFor(video.errorMessage, canViewCost)} Your scenes are still saved. Check them, then
+                      generate again.
                     </p>
                   </div>
                 </>
