@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { auth } from "@/auth";
 import prisma from "@/lib/prisma";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -29,7 +29,7 @@ function formatRelative(date: Date): string {
 
 export default async function AdminOverviewPage() {
   const session = await auth();
-  if (!session?.user?.adminRole) redirect("/dashboard");
+  if (!session?.user?.adminRole) notFound();
 
   const thirtyDaysAgo = new Date();
   thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);

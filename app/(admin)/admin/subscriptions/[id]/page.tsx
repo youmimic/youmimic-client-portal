@@ -21,7 +21,7 @@ export default async function AdminSubscriptionDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const session = await auth();
-  if (!session?.user?.adminRole) redirect("/dashboard");
+  if (!session?.user?.adminRole) notFound();
 
   const actorRole = session.user.adminRole as AdminRole;
   if (!canViewSubscriptions(actorRole)) redirect("/dashboard");

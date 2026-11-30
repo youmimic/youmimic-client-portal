@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const prismaMock = vi.hoisted(() => ({
   videoProject: { findFirst: vi.fn(), updateMany: vi.fn() },
   avatar: { findMany: vi.fn() },
+  avatarLook: { findFirst: vi.fn() },
   generatedVideo: { create: vi.fn(), update: vi.fn() },
   usageLedgerEntry: { update: vi.fn() },
 }));
@@ -64,6 +65,7 @@ beforeEach(() => {
   prismaMock.videoProject.findFirst.mockResolvedValue(project());
   prismaMock.videoProject.updateMany.mockResolvedValue({ count: 1 });
   prismaMock.avatar.findMany.mockResolvedValue([avatarRow]);
+  prismaMock.avatarLook.findFirst.mockResolvedValue(null);
   prismaMock.generatedVideo.create.mockResolvedValue({ id: "gv1" });
   prismaMock.generatedVideo.update.mockResolvedValue({ id: "gv1" });
   heygen.getHeyGenAvatarLook.mockResolvedValue({ default_voice_id: "v-default" });
@@ -171,6 +173,16 @@ describe("generateProject", () => {
     expect(result).toMatchObject({ ok: false, code: "NO_VOICE" });
     expect(result.ok === false && result.error).toContain("Scene 1");
     expect(ledger.reserveCreditsForGeneration).not.toHaveBeenCalled();
+  });
+
+  it("borrows a voice from another look of the same avatar when the look has none", async () => {
+    heygen.getHeyGenAvatarLook.mockResolvedValue({ default_voice_id: null });
+    prismaMock.avatarLook.findFirst.mockResolvedValue({ defaultVoiceId: "v-sibling" });
+    const result = await generateProject("u1", "p1", 3);
+    expect(result).toMatchObject({ ok: true });
+    const scenes = heygen.createHeyGenStudioVideo.mock.calls[0][0].scenes;
+    expect(scenes[0]).toMatchObject({ voiceId: "v-sibling" });
+    expect(scenes[1]).toMatchObject({ voiceId: "v-own" });
   });
 
   it("cannot generate a project the user does not own", async () => {

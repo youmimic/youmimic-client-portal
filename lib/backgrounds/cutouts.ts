@@ -11,6 +11,7 @@ import {
   getHeyGenAvatarLook,
   getHeyGenVideoStatus,
   HeyGenApiError,
+  listHeyGenVoices,
 } from "@/lib/heygen";
 import { runFfmpeg } from "@/lib/backgrounds/renditions";
 import { getSetting } from "@/lib/settings";
@@ -71,6 +72,7 @@ export async function extractCutoutFrame(webm: Buffer): Promise<Buffer> {
 
 type LookRow = {
   id: string;
+  avatarId: string;
   name: string;
   heygenLookId: string;
   defaultVoiceId: string | null;
@@ -83,6 +85,7 @@ type LookRow = {
 
 const LOOK_SELECT = {
   id: true,
+  avatarId: true,
   name: true,
   heygenLookId: true,
   defaultVoiceId: true,
@@ -146,10 +149,36 @@ async function collect(look: LookRow, now: Date): Promise<"ready" | "waiting" | 
   return "ready";
 }
 
+// The clip has to be spoken, but its sound is thrown away (only a silent
+// frame is kept), so any voice will do. In order: the look's own default
+// voice, what the provider says it is, another look of the same avatar, then
+// any English voice. Some looks (photo avatars especially) have no default
+// voice at all; 2 of Chris Veltheim's failed with "no default voice" on
+// 2026-11-29 before this fallback.
+let anyVoiceCache: string | null | undefined;
+async function voiceForClip(look: LookRow): Promise<string | null> {
+  if (look.defaultVoiceId) return look.defaultVoiceId;
+  const fromProvider = await getHeyGenAvatarLook(look.heygenLookId)
+    .then((l) => l.default_voice_id)
+    .catch(() => null);
+  if (fromProvider) return fromProvider;
+  const sibling = await prisma.avatarLook.findFirst({
+    where: { avatarId: look.avatarId, id: { not: look.id }, defaultVoiceId: { not: null } },
+    select: { defaultVoiceId: true },
+  });
+  if (sibling?.defaultVoiceId) return sibling.defaultVoiceId;
+  if (anyVoiceCache === undefined) {
+    anyVoiceCache = await listHeyGenVoices({ language: "English", limit: 1 })
+      .then((r) => r.voices[0]?.voice_id ?? null)
+      .catch(() => null);
+  }
+  return anyVoiceCache;
+}
+
 async function start(look: LookRow, now: Date): Promise<"started" | "not_possible" | "retry" | "failed"> {
   try {
-    const voiceId = look.defaultVoiceId ?? (await getHeyGenAvatarLook(look.heygenLookId)).default_voice_id;
-    if (!voiceId) return failAttempt(look, "This look has no default voice.");
+    const voiceId = await voiceForClip(look);
+    if (!voiceId) return failAttempt(look, "Couldn't find any voice for the cut-out clip.");
     const { video_id } = await createHeyGenTransparentClip({ avatarId: look.heygenLookId, voiceId, title: `Cut-out preview: ${look.name}` });
     await prisma.avatarLook.update({
       where: { id: look.id },

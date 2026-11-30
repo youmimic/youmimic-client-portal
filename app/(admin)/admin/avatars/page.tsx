@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { auth } from "@/auth";
 import prisma from "@/lib/prisma";
 import type { AdminRole } from "@/app/generated/prisma/client";
@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminAvatarsPage() {
   const session = await auth();
-  if (!session?.user?.adminRole) redirect("/dashboard");
+  if (!session?.user?.adminRole) notFound();
 
   const avatars = await prisma.avatar.findMany({
     where: { isPublic: true },

@@ -2,7 +2,6 @@ import type { VideoEngine, VideoGenerationStatus, VideoProjectStatus, WatermarkP
 import prisma from "@/lib/prisma";
 import {
   createHeyGenStudioVideo,
-  getHeyGenAvatarLook,
   HeyGenApiError,
   PUBLIC_AVATAR_VOICE_LOCALE,
   type HeyGenEngine,
@@ -18,6 +17,7 @@ import { mapWithConcurrency } from "@/lib/concurrency";
 import { SlideImageError, slideRenditionUrl } from "@/lib/slides/images";
 import { BackgroundMediaError, isBackgroundRemovalRejection, markLookBackgroundUnsupported } from "@/lib/backgrounds/media";
 import { adjustedBackgroundUrl } from "@/lib/backgrounds/renditions";
+import { defaultVoiceForLook } from "@/lib/heygen/look-voice";
 import { backgroundsEnabledFor, withBackgroundAccess } from "@/lib/backgrounds/access";
 
 export type GenerateProjectResult =
@@ -163,8 +163,7 @@ export async function generateProject(userId: string, projectId: string, expecte
   const defaultVoiceCache = new Map<string, string | null>();
   const defaultVoiceFor = async (heygenLookId: string): Promise<string | null> => {
     if (!defaultVoiceCache.has(heygenLookId)) {
-      const look = await getHeyGenAvatarLook(heygenLookId);
-      defaultVoiceCache.set(heygenLookId, look.default_voice_id);
+      defaultVoiceCache.set(heygenLookId, await defaultVoiceForLook(heygenLookId));
     }
     return defaultVoiceCache.get(heygenLookId) ?? null;
   };
@@ -262,13 +261,7 @@ export async function generateProject(userId: string, projectId: string, expecte
         }
 
         let voiceId = resolved.voiceId;
-        if (!voiceId) {
-          if (!defaultVoiceCache.has(heygenLookId)) {
-            const look = await getHeyGenAvatarLook(heygenLookId);
-            defaultVoiceCache.set(heygenLookId, look.default_voice_id);
-          }
-          voiceId = defaultVoiceCache.get(heygenLookId) ?? null;
-        }
+        if (!voiceId) voiceId = await defaultVoiceFor(heygenLookId);
         if (!voiceId) {
           await revert();
           return { ok: false, code: "NO_VOICE", error: `${sceneLabel(scene, i + 1)} has no voice. Choose a voice for it or set a project voice.` };
