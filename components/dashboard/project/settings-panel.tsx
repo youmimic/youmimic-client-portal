@@ -13,6 +13,8 @@ import type { HeyGenEngine } from "@/lib/heygen";
 import { VIDEO_ASPECT_RATIOS, VIDEO_RESOLUTIONS } from "@/lib/validations/video";
 import type { AvatarOption, ProjectDefaults } from "@/lib/projects/rules";
 import { ASPECT_RATIO_LABEL, avatarVoiceShortcuts } from "@/lib/video-display";
+import type { OverlayPosition, OverlaySize } from "@/lib/projects/overlay/composition";
+import { ProjectAvatarOverlaySettings } from "@/components/dashboard/project/avatar-overlay";
 import { cn } from "@/lib/utils";
 
 export type ProjectSettingsPatch = Partial<
@@ -23,6 +25,9 @@ export type ProjectSettingsPatch = Partial<
     captionsEnabled: boolean;
     watermarkUrl: string | null;
     watermarkPosition: WatermarkPosition;
+    avatarOverlay: boolean;
+    avatarOverlayPosition: Lowercase<OverlayPosition>;
+    avatarOverlaySize: Lowercase<OverlaySize>;
   }
 >;
 
@@ -71,6 +76,7 @@ export function VideoSettingsPanel({
   captionsEnabled,
   watermarkUrl,
   watermarkPosition,
+  avatarOverlay,
   disabled,
   onProjectChange,
   canViewCost,
@@ -84,6 +90,9 @@ export function VideoSettingsPanel({
   captionsEnabled: boolean;
   watermarkUrl: string | null;
   watermarkPosition: WatermarkPosition;
+  // Avatar on slides: null hides the section (not available to this user and
+  // not already on for this project).
+  avatarOverlay: { enabled: boolean; position: OverlayPosition; size: OverlaySize } | null;
   disabled: boolean;
   onProjectChange: (patch: ProjectSettingsPatch) => void;
   canViewCost: boolean;
@@ -206,19 +215,39 @@ export function VideoSettingsPanel({
           </div>
         </div>
 
+        {avatarOverlay && (
+          <ProjectAvatarOverlaySettings
+            enabled={avatarOverlay.enabled}
+            position={avatarOverlay.position}
+            size={avatarOverlay.size}
+            disabled={disabled}
+            onChange={(patch) =>
+              onProjectChange({
+                ...(patch.enabled !== undefined ? { avatarOverlay: patch.enabled } : {}),
+                ...(patch.position ? { avatarOverlayPosition: patch.position.toLowerCase() as Lowercase<OverlayPosition> } : {}),
+                ...(patch.size ? { avatarOverlaySize: patch.size.toLowerCase() as Lowercase<OverlaySize> } : {}),
+              })
+            }
+          />
+        )}
+
         <label
           id={SETTING_ELEMENT_ID.captions}
           className={cn("group/field flex items-start gap-2.5 text-sm", highlightClass(highlight === "captions"))}
         >
           <Checkbox
-            checked={captionsEnabled}
-            disabled={disabled}
+            // Avatar on slides is put together outside the provider's studio,
+            // which is what adds captions, so they're off while it's on.
+            checked={captionsEnabled && !avatarOverlay?.enabled}
+            disabled={disabled || !!avatarOverlay?.enabled}
             onCheckedChange={(checked) => onProjectChange({ captionsEnabled: checked === true })}
           />
           <span>
             <span className="block font-medium">Add captions</span>
             <span className="block text-xs text-muted-foreground">
-              Burns readable subtitles into the video and gives you a downloadable subtitle file.
+              {avatarOverlay?.enabled
+                ? "Not available while the avatar is shown on slides."
+                : "Burns readable subtitles into the video and gives you a downloadable subtitle file."}
             </span>
           </span>
         </label>

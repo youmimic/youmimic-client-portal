@@ -1,13 +1,22 @@
 import { Prisma } from "@/app/generated/prisma/client";
 import { readAdjust } from "@/lib/backgrounds/adjust";
-import type { VideoEngine, VideoGenerationStatus, VideoProjectStatus, WatermarkPosition } from "@/app/generated/prisma/enums";
+import type {
+  AvatarOverlayPosition,
+  AvatarOverlaySize,
+  VideoEngine,
+  VideoGenerationStatus,
+  VideoProjectStatus,
+  WatermarkPosition,
+} from "@/app/generated/prisma/enums";
 import prisma from "@/lib/prisma";
 import { isPermutation, insertAfter, moveItem } from "@/lib/projects/ordering";
 import { projectContentHash } from "@/lib/projects/hash";
+import { avatarOverlayEnabledFor } from "@/lib/projects/overlay/access";
 import {
   MAX_SCENES,
   SCENE_SCRIPT_MAX,
   type AvatarOption,
+  type AvatarOverlayPositionValue,
   type ProjectDefaults,
   type SceneData,
 } from "@/lib/projects/rules";
@@ -32,7 +41,8 @@ export class ProjectError extends Error {
       | "BAD_FILE"
       | "BAD_SLIDE"
       | "BAD_BACKGROUND"
-      | "NO_SLIDE",
+      | "NO_SLIDE"
+      | "FEATURE_UNAVAILABLE",
     public readonly status: number,
     message: string,
   ) {
@@ -83,6 +93,9 @@ export type ProjectView = {
   captionsEnabled: boolean;
   watermarkUrl: string | null;
   watermarkPosition: "TOP_LEFT" | "TOP_RIGHT" | "BOTTOM_LEFT" | "BOTTOM_RIGHT";
+  avatarOverlay: boolean;
+  avatarOverlayPosition: AvatarOverlayPositionValue;
+  avatarOverlaySize: "SMALL" | "MEDIUM" | "LARGE";
   defaults: ProjectDefaults;
   version: number;
   scenes: SceneData[];
@@ -113,6 +126,9 @@ const sceneSelect = {
   backgroundMediaId: true,
   backgroundMedia: { select: { id: true, kind: true, url: true } },
   backgroundAdjust: true,
+  avatarDisplay: true,
+  avatarPosition: true,
+  avatarSize: true,
 } as const;
 
 type Tx = Prisma.TransactionClient;
@@ -226,6 +242,9 @@ export async function getProjectView(userId: string, projectId: string): Promise
     captionsEnabled: project.captionsEnabled,
     watermarkUrl: project.watermarkUrl,
     watermarkPosition: project.watermarkPosition,
+    avatarOverlay: project.avatarOverlay,
+    avatarOverlayPosition: project.avatarOverlayPosition,
+    avatarOverlaySize: project.avatarOverlaySize,
     defaults: {
       defaultAvatarId: project.defaultAvatarId,
       defaultAvatarLookId: project.defaultAvatarLookId,
@@ -362,7 +381,12 @@ export async function createProject(userId: string, input: { title?: string; ava
 }
 
 export async function updateProject(userId: string, projectId: string, input: UpdateProjectInput): Promise<{ version: number }> {
-  const { expectedVersion, engine, watermarkPosition, ...rest } = input;
+  // Turning avatar on slides on needs it to be available to this user
+  // (launch switch). Turning it off is always allowed.
+  if (input.avatarOverlay === true && !(await avatarOverlayEnabledFor(userId))) {
+    throw new ProjectError("FEATURE_UNAVAILABLE", 403, "Avatar on slides isn't available on your account yet.");
+  }
+  const { expectedVersion, engine, watermarkPosition, avatarOverlayPosition, avatarOverlaySize, ...rest } = input;
 
   return prisma.$transaction(async (tx) => {
     const avatarId = rest.defaultAvatarId;
@@ -379,6 +403,8 @@ export async function updateProject(userId: string, projectId: string, input: Up
     const data: Prisma.VideoProjectUpdateManyMutationInput & Record<string, unknown> = { ...rest };
     if (engine) data.engine = engine.toUpperCase() as VideoEngine;
     if (watermarkPosition) data.watermarkPosition = watermarkPosition.toUpperCase() as WatermarkPosition;
+    if (avatarOverlayPosition) data.avatarOverlayPosition = avatarOverlayPosition.toUpperCase() as AvatarOverlayPosition;
+    if (avatarOverlaySize) data.avatarOverlaySize = avatarOverlaySize.toUpperCase() as AvatarOverlaySize;
     // Changing the default avatar without naming a look clears the old look.
     if (avatarId !== undefined && rest.defaultAvatarLookId === undefined) data.defaultAvatarLookId = null;
 
@@ -600,6 +626,9 @@ export async function duplicateScene(userId: string, projectId: string, sceneId:
         sourcePageNumber: source.sourcePageNumber,
         backgroundMediaId: source.backgroundMediaId,
         backgroundAdjust: source.backgroundAdjust ?? Prisma.DbNull,
+        avatarDisplay: source.avatarDisplay,
+        avatarPosition: source.avatarPosition,
+        avatarSize: source.avatarSize,
       },
       select: { id: true },
     });
@@ -811,6 +840,9 @@ export async function duplicateProject(userId: string, projectId: string): Promi
         captionsEnabled: source.captionsEnabled,
         watermarkUrl: source.watermarkUrl,
         watermarkPosition: source.watermarkPosition,
+        avatarOverlay: source.avatarOverlay,
+        avatarOverlayPosition: source.avatarOverlayPosition,
+        avatarOverlaySize: source.avatarOverlaySize,
         scenes: {
           create: source.scenes.map((sc, index) => ({
             orderIndex: index,
@@ -830,6 +862,9 @@ export async function duplicateProject(userId: string, projectId: string): Promi
             sourcePageNumber: sc.sourcePageNumber,
             backgroundMediaId: sc.backgroundMediaId,
             backgroundAdjust: sc.backgroundAdjust ?? Prisma.DbNull,
+            avatarDisplay: sc.avatarDisplay,
+            avatarPosition: sc.avatarPosition,
+            avatarSize: sc.avatarSize,
           })),
         },
       },

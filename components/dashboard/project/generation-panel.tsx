@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { AlertCircle, Captions, Check, CheckCircle2, Lightbulb, Loader2, Stamp, TriangleAlert, Video, X } from "lucide-react";
+import { AlertCircle, Captions, Check, CheckCircle2, Info, Lightbulb, Loader2, Stamp, TriangleAlert, Video, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -41,6 +41,7 @@ export function GenerationPanel({
   canViewCost,
   watermarkUrl,
   captionsEnabled,
+  captionsUnavailable = false,
   onJumpToSetting,
   title,
   aspectRatio,
@@ -69,6 +70,8 @@ export function GenerationPanel({
   // Same non-blocking, project-level warning treatment as watermarkUrl
   // above — burned-in captions are easy to assume are on by default.
   captionsEnabled: boolean;
+  // True while avatar on slides is on: captions can't be added then.
+  captionsUnavailable?: boolean;
   // Scrolls to and highlights the named setting in SettingsPanel — see
   // project-workspace.tsx's jumpToSetting. There's no scene to select for
   // any of these, unlike onJump above.
@@ -97,7 +100,7 @@ export function GenerationPanel({
   // one at a time" note below).
   const placeholderWarnings = warnings.filter((w) => w.code === "PLACEHOLDER_TEXT");
   const noWatermark = !watermarkUrl;
-  const noCaptions = !captionsEnabled;
+  const noCaptions = !captionsEnabled || captionsUnavailable;
 
   function handleClick() {
     if (!readiness.canGenerate) {
@@ -157,8 +160,8 @@ export function GenerationPanel({
             label="Captions"
             on={!noCaptions}
             onText="On"
-            offText="Off"
-            actionText={noCaptions ? "Turn on" : "Change"}
+            offText={captionsUnavailable ? "Not available" : "Off"}
+            actionText={captionsUnavailable ? "Why?" : noCaptions ? "Turn on" : "Change"}
             onAction={() => onJumpToSetting("captions")}
           />
           <CheckRow
@@ -391,7 +394,17 @@ export function GenerationPanel({
               </button>
             </div>
           )}
-          {noCaptions && (
+          {captionsUnavailable ? (
+            // Not something to fix: captions can't be added while the avatar
+            // is shown on slides, so this is a note, not a warning.
+            <div
+              role="status"
+              className="flex items-start gap-2 rounded-md border bg-muted/50 px-3 py-2 text-sm text-muted-foreground"
+            >
+              <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <p>Captions aren&apos;t available when the avatar is shown on slides, so this video won&apos;t have them.</p>
+            </div>
+          ) : noCaptions && (
             <div
               role="alert"
               className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-200"

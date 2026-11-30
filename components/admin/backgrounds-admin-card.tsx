@@ -5,7 +5,7 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 type Summary = { none: number; queued: number; rendering: number; ready: number; failed: number; notPossible: number };
-type Settings = { backgroundsForClients: boolean; autoCutouts: boolean };
+type Settings = { backgroundsForClients: boolean; autoCutouts: boolean; avatarOnSlidesForClients: boolean };
 
 // Admin controls for custom backgrounds and cut-out previews: the launch
 // switch, automatic cut-outs for new looks, the backfill button and live
@@ -128,6 +128,17 @@ export function BackgroundsAdminCard({ canManage }: { canManage: boolean }) {
           checked={settings.autoCutouts}
           disabled={!canManage || busy !== null}
           onChange={(v) => void toggle("autoCutouts", v)}
+        />
+        <Switch
+          label="Avatar on slides for clients"
+          description={
+            settings.avatarOnSlidesForClients
+              ? "On: every client can show their avatar in a circle over the slides of a video project."
+              : "Off: only admins see avatar on slides, so you can try it on the live site first."
+          }
+          checked={settings.avatarOnSlidesForClients}
+          disabled={!canManage || busy !== null}
+          onChange={(v) => void toggle("avatarOnSlidesForClients", v)}
         />
       </div>
 

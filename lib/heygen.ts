@@ -444,3 +444,49 @@ export async function deleteHeyGenVideo(videoId: string): Promise<void> {
     method: "DELETE",
   });
 }
+
+// HyperFrames: an HTML/CSS composition rendered to MP4 on the provider's
+// side. Used for avatar on slides (lib/projects/overlay/), where the avatar
+// sits in a corner over each slide, which studio scenes can't do (they are
+// whole-frame only). Fields per the 2026-11-30 docs and a real render that
+// day: project as a zip URL with index.html at its root, 202 + render_id,
+// then GET until "completed" (video_url, thumbnail_url and duration) or
+// "failed" (failure_message). The returned URLs are short-lived, so the
+// caller copies the file to its own storage straight away.
+export type HyperFramesAspectRatio = "16:9" | "9:16" | "1:1" | "4:5";
+
+export async function createHyperFramesRender(params: {
+  projectUrl: string;
+  aspectRatio: HyperFramesAspectRatio;
+  resolution: "1080p" | "4k";
+  title?: string;
+}): Promise<{ render_id: string }> {
+  return heygenFetch<{ render_id: string }>(
+    "/v3/hyperframes/renders",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        project: { type: "url", url: params.projectUrl },
+        aspect_ratio: params.aspectRatio,
+        resolution: params.resolution,
+        format: "mp4",
+        quality: "standard",
+        fps: 30,
+        ...(params.title ? { title: params.title.slice(0, 500) } : {}),
+      }),
+    },
+    30000,
+  );
+}
+
+export interface HyperFramesRender {
+  status: "queued" | "rendering" | "completed" | "failed" | string;
+  video_url?: string | null;
+  thumbnail_url?: string | null;
+  duration?: number | null;
+  failure_message?: string | null;
+}
+
+export async function getHyperFramesRender(renderId: string): Promise<HyperFramesRender> {
+  return heygenFetch<HyperFramesRender>(`/v3/hyperframes/renders/${encodeURIComponent(renderId)}`);
+}
