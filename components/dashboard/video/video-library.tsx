@@ -1,5 +1,6 @@
 "use client";
 
+import { EstimatedProgress, FINISH_MOMENT_MS } from "@/components/dashboard/video/estimated-progress";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -36,6 +37,8 @@ export type LibraryVideo = {
   avatarName: string | null;
   // Set when this video was rendered from a multi-scene project.
   projectId: string | null;
+  // Usual render time for this video, for the estimated progress bar.
+  expectedRenderSeconds: number;
 };
 
 type Filter = "ALL" | "ACTIVE" | "COMPLETED" | "FAILED";
@@ -111,7 +114,7 @@ function SelfHealingThumb({
 // Without this, a video queued from this list (rather than its own detail
 // page) never updates on its own — the list is otherwise a static server
 // render that only gets fresh data on the next full page load.
-function useCardStatusPolling(id: string, status: VideoStatus, onChange: () => void) {
+function useCardStatusPolling(id: string, status: VideoStatus, onChange: (next: VideoStatus) => void) {
   const startedAt = useRef<number | null>(null);
   const inProgress = status === "PENDING" || status === "PROCESSING";
 
@@ -119,7 +122,7 @@ function useCardStatusPolling(id: string, status: VideoStatus, onChange: () => v
     try {
       const res = await fetch(`/api/dashboard/videos/${id}/refresh`, { method: "POST" });
       const json = (await res.json().catch(() => ({}))) as { status?: VideoStatus };
-      if (res.ok && json.status && json.status !== status) onChange();
+      if (res.ok && json.status && json.status !== status) onChange(json.status);
     } catch {
       // Best-effort — the next tick, or the next full page load, will catch up.
     }
@@ -143,7 +146,17 @@ function useCardStatusPolling(id: string, status: VideoStatus, onChange: () => v
 
 export function VideoCard({ v, canViewCost }: { v: LibraryVideo; canViewCost: boolean }) {
   const router = useRouter();
-  const onChange = useCallback(() => router.refresh(), [router]);
+  // When the video finishes, the bar fills to 100% with a tick for a moment
+  // before the card swaps to the finished video.
+  const [finishing, setFinishing] = useState(false);
+  const onChange = useCallback(
+    (next: VideoStatus) => {
+      if (next !== "COMPLETED") return router.refresh();
+      setFinishing(true);
+      window.setTimeout(() => router.refresh(), FINISH_MOMENT_MS);
+    },
+    [router],
+  );
   useCardStatusPolling(v.id, v.status, onChange);
 
   return (
@@ -159,11 +172,23 @@ export function VideoCard({ v, canViewCost }: { v: LibraryVideo; canViewCost: bo
       className="group block overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10 transition-shadow hover:ring-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
     >
       <div className="relative flex aspect-video items-center justify-center bg-muted">
-        <SelfHealingThumb videoId={v.id} status={v.status} thumbnailUrl={v.thumbnailUrl} />
+        {/* Keyed on status + thumbnail so it starts fresh when polling
+            refreshes the card: its own state is seeded from the first props
+            only, so a video that finished while the page was open used to
+            keep showing a placeholder until a full reload. */}
+        <SelfHealingThumb key={`${v.status}:${v.thumbnailUrl ?? ""}`} videoId={v.id} status={v.status} thumbnailUrl={v.thumbnailUrl} />
         <VideoStatusBadge
           status={v.status}
           className="absolute left-2 top-2 shadow-sm"
         />
+        {(v.status === "PENDING" || v.status === "PROCESSING") && (
+          <EstimatedProgress
+            startedAt={v.createdAt}
+            expectedSeconds={v.expectedRenderSeconds}
+            done={finishing}
+            className="absolute inset-x-2 bottom-2 rounded-md bg-background/85 px-2 py-1.5 shadow-sm backdrop-blur-sm"
+          />
+        )}
       </div>
       <div className="space-y-1 p-3">
         <p className="truncate text-sm font-medium group-hover:text-primary">

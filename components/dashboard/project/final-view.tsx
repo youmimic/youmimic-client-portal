@@ -10,6 +10,7 @@ import type { ProjectView } from "@/lib/projects/service";
 import {
   ASPECT_RATIO_LABEL,
   estimateGeneration,
+  expectedRenderSeconds,
   formatCents,
   formatDateTime,
   formatDuration,
@@ -35,6 +36,7 @@ export function FinalView({
   project,
   checking,
   pollError,
+  finishing = false,
   busy,
   onCheckNow,
   onEdit,
@@ -47,6 +49,8 @@ export function FinalView({
   project: ProjectView;
   checking: boolean;
   pollError: string | null;
+  // The render just finished: the progress bar shows "Ready" for a moment.
+  finishing?: boolean;
   busy: boolean;
   onCheckNow: () => void;
   onEdit: () => void;
@@ -113,6 +117,9 @@ export function FinalView({
                   elapsedSeconds={elapsed}
                   waitMinutesLow={estimate.waitMinutesLow}
                   waitMinutesHigh={estimate.waitMinutesHigh}
+                  startedAt={video?.createdAt}
+                  done={finishing}
+                  expectedSeconds={expectedRenderSeconds(snapshot.map((s) => s.script).join(" "), project.engine as VideoEngineValue)}
                   canViewTime={canViewCost}
                 />
               )}

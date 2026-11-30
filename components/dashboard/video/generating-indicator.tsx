@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import NextImage from "next/image";
 import { formatDuration } from "@/lib/video-display";
+import { EstimatedProgress } from "@/components/dashboard/video/estimated-progress";
 
 // The animated mark itself, reused both by the full-page GeneratingIndicator
 // below and by the compact video/project cards (video-library.tsx,
@@ -38,6 +39,9 @@ export function GeneratingIndicator({
   waitMinutesLow,
   waitMinutesHigh,
   canViewTime,
+  startedAt,
+  expectedSeconds,
+  done = false,
 }: {
   label: string;
   sublabel?: ReactNode;
@@ -45,17 +49,25 @@ export function GeneratingIndicator({
   waitMinutesLow: number;
   waitMinutesHigh: number;
   canViewTime: boolean;
+  // When given, an estimated progress bar is shown to everyone.
+  startedAt?: string;
+  expectedSeconds?: number;
+  // The video just finished: the bar shows 100% and "Ready" for a moment.
+  done?: boolean;
 }) {
   return (
     <>
       <MarkPulseLoader />
       <div role="status" aria-live="polite">
-        <p className="font-medium">{label}</p>
+        <p className="font-medium">{done ? "Your video is ready" : label}</p>
         {canViewTime && (
           <p className="text-sm text-white/70">
             {formatDuration(elapsedSeconds)} so far. Usually ready in {waitMinutesLow} to {waitMinutesHigh} minutes.
           </p>
         )}
+        {startedAt && expectedSeconds ? (
+          <EstimatedProgress startedAt={startedAt} expectedSeconds={expectedSeconds} done={done} tone="onDark" className="mx-auto mt-3 w-full max-w-xs" />
+        ) : null}
         {sublabel}
       </div>
     </>

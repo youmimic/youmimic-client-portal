@@ -1,5 +1,6 @@
 "use client";
 
+import { FINISH_MOMENT_MS } from "@/components/dashboard/video/estimated-progress";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -30,6 +31,7 @@ import {
   ASPECT_RATIO_LABEL,
   ENGINE_LABEL,
   estimateGeneration,
+  expectedRenderSeconds,
   formatCents,
   formatDateTime,
   formatDuration,
@@ -84,7 +86,7 @@ const ENGINE_API: Record<VideoEngineValue, string> = {
 
 // Poll gently: every 6 seconds for the first two minutes, then every 15.
 // Paused while the tab is hidden so a forgotten tab doesn't keep calling.
-function useStatusPolling(video: VideoDetailData, onChange: () => void) {
+function useStatusPolling(video: VideoDetailData, onChange: (next: VideoStatus) => void) {
   const [pollError, setPollError] = useState<string | null>(null);
   const [checkedAt, setCheckedAt] = useState<number | null>(null);
   const startedAt = useRef<number | null>(null);
@@ -97,7 +99,7 @@ function useStatusPolling(video: VideoDetailData, onChange: () => void) {
       if (!res.ok) throw new Error(json.error ?? `Request failed (${res.status})`);
       setPollError(null);
       setCheckedAt(Date.now());
-      if (json.status && json.status !== video.status) onChange();
+      if (json.status && json.status !== video.status) onChange(json.status);
     } catch (e) {
       setPollError(e instanceof Error ? e.message : "Could not check progress.");
     }
@@ -157,7 +159,16 @@ export function VideoDetail({
   const [showCaptions, setShowCaptions] = useState(true);
   const playableUrl = showCaptions && video.captionedVideoUrl ? video.captionedVideoUrl : video.videoUrl;
 
-  const onChange = useCallback(() => router.refresh(), [router]);
+  // When the video finishes, show 100% and "Ready" for a moment, then the video.
+  const [finishing, setFinishing] = useState(false);
+  const onChange = useCallback(
+    (next: VideoStatus) => {
+      if (next !== "COMPLETED") return router.refresh();
+      setFinishing(true);
+      window.setTimeout(() => router.refresh(), FINISH_MOMENT_MS);
+    },
+    [router],
+  );
   const { pollError, checkedAt, checkNow } = useStatusPolling(video, onChange);
   const elapsed = useElapsed(video.createdAt, inProgress);
 
@@ -300,6 +311,9 @@ export function VideoDetail({
                     elapsedSeconds={elapsed}
                     waitMinutesLow={estimate.waitMinutesLow}
                     waitMinutesHigh={estimate.waitMinutesHigh}
+                  startedAt={video.createdAt}
+                  expectedSeconds={expectedRenderSeconds(video.script, video.engine, video.resolution)}
+                  done={finishing}
                     canViewTime={canViewCost}
                   />
                 )}
