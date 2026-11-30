@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { isPresenting } from "@/lib/presentation";
 import { redirect } from "next/navigation";
 import { AlertTriangle, Building2, Users } from "lucide-react";
 import { auth } from "@/auth";
@@ -312,7 +313,7 @@ function SubscriptionDetails({ sub }: { sub: SubData }) {
 // Personal plan card
 // ---------------------------------------------------------------------------
 
-function PersonalPlanCard({ sub }: { sub: SubData | null }) {
+function PersonalPlanCard({ sub, presenting = false }: { sub: SubData | null; presenting?: boolean }) {
   const { action, label, variant } = resolveAction(sub, "CREATOR");
   const hasActiveSub =
     sub && !["CANCELED", "INCOMPLETE_EXPIRED"].includes(sub.status ?? "");
@@ -344,7 +345,7 @@ function PersonalPlanCard({ sub }: { sub: SubData | null }) {
       </CardContent>
 
       <CardFooter className="flex-col items-start gap-2">
-        <BillingActionButton action={action} label={label} variant={variant} />
+        {!presenting && <BillingActionButton action={action} label={label} variant={variant} />}
         <BillingSupportEmail />
       </CardFooter>
     </Card>
@@ -372,6 +373,7 @@ function EnterprisePlanCard({
   enterprise,
   platformFee,
   avatars,
+  presenting = false,
 }: {
   enterprise: {
     id: string;
@@ -381,6 +383,7 @@ function EnterprisePlanCard({
   };
   platformFee?: { unitAmountCents: number | null; currency: string };
   avatars?: AvatarBillingRow[];
+  presenting?: boolean;
 }) {
   const sub = enterprise.subscriptions[0] ?? null;
   const { action, label, variant } = resolveAction(
@@ -426,6 +429,7 @@ function EnterprisePlanCard({
 
         {(platformFee || (avatars && avatars.length > 0)) && (
           <AvatarBillingBreakdown
+            presenting={presenting}
             enterpriseId={enterprise.id}
             provisioningMode={enterprise.provisioningMode}
             platformFee={platformFee ?? null}
@@ -448,7 +452,7 @@ function EnterprisePlanCard({
       </CardContent>
 
       <CardFooter>
-        <BillingActionButton action={action} label={label} variant={variant} />
+        {!presenting && <BillingActionButton action={action} label={label} variant={variant} />}
       </CardFooter>
     </Card>
   );
@@ -507,6 +511,8 @@ export default async function BillingPage({
 }) {
   const session = await auth();
   if (!session?.user) redirect("/login");
+  // Presentation mode: amounts and the "Manage billing" link are hidden.
+  const presenting = isPresenting(session.user);
 
   const { personalSub, ownedEnterprises, memberEnterprises, recentPayments, platformFeeByEnterprise } =
     await fetchBillingData(session.user.id);
@@ -541,7 +547,7 @@ export default async function BillingPage({
           <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
             Personal plan
           </h2>
-          <PersonalPlanCard sub={personalSub} />
+          <PersonalPlanCard sub={personalSub} presenting={presenting} />
         </section>
       )}
 
@@ -554,6 +560,7 @@ export default async function BillingPage({
           <div className="space-y-4">
             {ownedEnterprises.map((enterprise) => (
               <EnterprisePlanCard
+                presenting={presenting}
                 key={enterprise.id}
                 enterprise={enterprise}
                 platformFee={platformFeeByEnterprise.get(enterprise.id)}

@@ -50,11 +50,14 @@ export function AvatarBillingBreakdown({
   provisioningMode,
   platformFee,
   avatars,
+  presenting = false,
 }: {
   enterpriseId: string;
   provisioningMode: "SALES_ASSISTED" | "SELF_SERVE";
   platformFee: { unitAmountCents: number | null; currency: string } | null;
   avatars: AvatarBillingRow[];
+  // Presentation mode: amounts and billing actions are hidden.
+  presenting?: boolean;
 }) {
   const router = useRouter();
   const [pendingId, setPendingId] = useState<string | null>(null);
@@ -101,7 +104,7 @@ export function AvatarBillingBreakdown({
         <span className="font-medium">Platform Access Fee</span>
         <span className="tabular-nums">
           {platformFee?.unitAmountCents !== null && platformFee?.unitAmountCents !== undefined
-            ? formatAmount(platformFee.unitAmountCents, currency)
+            ? presenting ? "—" : formatAmount(platformFee.unitAmountCents, currency)
             : "—"}
         </span>
       </div>
@@ -124,10 +127,10 @@ export function AvatarBillingBreakdown({
               <div className="flex items-center gap-2 shrink-0">
                 <span className="tabular-nums text-muted-foreground">
                   {avatar.subscription?.unitAmountCents !== null && avatar.subscription?.unitAmountCents !== undefined
-                    ? formatAmount(avatar.subscription.unitAmountCents, avatar.subscription.currency)
+                    ? presenting ? "—" : formatAmount(avatar.subscription.unitAmountCents, avatar.subscription.currency)
                     : "—"}
                 </span>
-                {selfServe && (
+                {selfServe && !presenting && (
                   <Button
                     variant="outline"
                     size="xs"
@@ -152,7 +155,7 @@ export function AvatarBillingBreakdown({
       })}
       <div className="flex items-center justify-between px-3 py-2 font-semibold">
         <span>Total / month</span>
-        <span className="tabular-nums">{formatAmount(totalCents, currency)}</span>
+        <span className="tabular-nums">{presenting ? "—" : formatAmount(totalCents, currency)}</span>
       </div>
       {!selfServe && avatars.length > 0 && (
         <p className="px-3 pb-3 text-xs text-muted-foreground">

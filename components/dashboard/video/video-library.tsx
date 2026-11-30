@@ -1,5 +1,6 @@
 "use client";
 
+import { videoErrorFor } from "@/lib/video-errors";
 import { EstimatedProgress, FINISH_MOMENT_MS } from "@/components/dashboard/video/estimated-progress";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
@@ -207,9 +208,9 @@ export function VideoCard({ v, canViewCost }: { v: LibraryVideo; canViewCost: bo
           {canViewCost && v.estimatedCostCents != null &&
             ` · ~${formatCents(v.estimatedCostCents)}`}
         </p>
-        {v.status === "FAILED" && v.errorMessage && (
+        {v.status === "FAILED" && (
           <p className="line-clamp-2 text-xs text-destructive">
-            {v.errorMessage}
+            {videoErrorFor(v.errorMessage, canViewCost)}
           </p>
         )}
       </div>

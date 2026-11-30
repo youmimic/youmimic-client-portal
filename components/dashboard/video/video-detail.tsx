@@ -1,5 +1,6 @@
 "use client";
 
+import { videoErrorFor } from "@/lib/video-errors";
 import { FINISH_MOMENT_MS } from "@/components/dashboard/video/estimated-progress";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -323,7 +324,7 @@ export function VideoDetail({
                     <div>
                       <p className="font-medium">This video didn&apos;t finish</p>
                       <p className="max-w-md text-sm text-white/70">
-                        {video.errorMessage ?? "Something went wrong while creating it."}
+                        {videoErrorFor(video.errorMessage, canViewCost)}
                       </p>
                     </div>
                   </>
