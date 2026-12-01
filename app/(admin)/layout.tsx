@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import { redirect, notFound } from "next/navigation";
 import { auth } from "@/auth";
 import prisma from "@/lib/prisma";
 import { AdminShell } from "@/components/admin/admin-shell";
@@ -15,7 +15,7 @@ export default async function AdminLayout({
   }
 
   if (!session.user.adminRole) {
-    redirect("/dashboard");
+    notFound();
   }
 
   const quickLinks = await prisma.quickLink.findMany({

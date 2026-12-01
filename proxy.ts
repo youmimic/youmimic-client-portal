@@ -59,10 +59,16 @@ export const proxy = auth(async (req) => {
       return NextResponse.redirect(url);
     }
 
-    // Admin routes require an adminRole. Authenticated users without one are
-    // sent back to their dashboard rather than shown a 404 or an error page.
+    // Admin routes require an adminRole. Signed-in users without one get the
+    // normal 404 page, so the admin area does not reveal that it exists. The
+    // 404 itself comes from the admin layout and pages (notFound()), because a
+    // rewrite from here can't be trusted to stay on this host: Auth.js points
+    // nextUrl and req.url at the configured auth URL, which can be another
+    // host (a preview deployment, another dev port), and a rewrite to another
+    // host is proxied there. Letting the request through is safe: every
+    // admin page and the admin layout check adminRole themselves.
     if (matchesPrefix(pathname, "/admin") && !user.adminRole) {
-      return NextResponse.redirect(new URL("/dashboard", nextUrl.origin));
+      return NextResponse.next();
     }
 
     // requireEmailVerified: /dashboard/avatars and /dashboard/videos both

@@ -3,9 +3,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const prismaMock = vi.hoisted(() => ({
   videoProject: { findFirst: vi.fn(), updateMany: vi.fn() },
   avatar: { findMany: vi.fn() },
-  generatedVideo: { create: vi.fn(), update: vi.fn() },
+  avatarLook: { findFirst: vi.fn() },
+  generatedVideo: { create: vi.fn(), update: vi.fn(), findUnique: vi.fn() },
   usageLedgerEntry: { update: vi.fn() },
+  overlayClip: { createMany: vi.fn() },
+  $transaction: vi.fn(async (ops: unknown[]) => Promise.all(ops)),
 }));
+const overlayWorker = vi.hoisted(() => ({ advanceOverlayVideo: vi.fn(async () => "waiting") }));
+const overlayAccess = vi.hoisted(() => ({ avatarOverlayEnabledFor: vi.fn(async () => true) }));
 const heygen = vi.hoisted(() => ({
   createHeyGenStudioVideo: vi.fn(),
   getHeyGenAvatarLook: vi.fn(),
@@ -23,6 +28,12 @@ vi.mock("@/lib/heygen", async (importOriginal) => {
   return { ...actual, ...heygen };
 });
 vi.mock("@/lib/usage/ledger", () => ledger);
+vi.mock("@/lib/projects/overlay/render", () => overlayWorker);
+vi.mock("@/lib/projects/overlay/access", () => overlayAccess);
+vi.mock("@/lib/slides/images", async (orig) => ({
+  ...(await orig<typeof import("@/lib/slides/images")>()),
+  slideRenditionUrl: vi.fn(async (_u: string, id: string) => `https://blob.example/renditions/${id}.png`),
+}));
 
 import { HeyGenApiError } from "@/lib/heygen";
 import { generateProject } from "@/lib/projects/generate";
@@ -64,6 +75,7 @@ beforeEach(() => {
   prismaMock.videoProject.findFirst.mockResolvedValue(project());
   prismaMock.videoProject.updateMany.mockResolvedValue({ count: 1 });
   prismaMock.avatar.findMany.mockResolvedValue([avatarRow]);
+  prismaMock.avatarLook.findFirst.mockResolvedValue(null);
   prismaMock.generatedVideo.create.mockResolvedValue({ id: "gv1" });
   prismaMock.generatedVideo.update.mockResolvedValue({ id: "gv1" });
   heygen.getHeyGenAvatarLook.mockResolvedValue({ default_voice_id: "v-default" });
@@ -175,6 +187,16 @@ describe("generateProject", () => {
     expect(ledger.reserveCreditsForGeneration).not.toHaveBeenCalled();
   });
 
+  it("borrows a voice from another look of the same avatar when the look has none", async () => {
+    heygen.getHeyGenAvatarLook.mockResolvedValue({ default_voice_id: null });
+    prismaMock.avatarLook.findFirst.mockResolvedValue({ defaultVoiceId: "v-sibling" });
+    const result = await generateProject("u1", "p1", 3);
+    expect(result).toMatchObject({ ok: true });
+    const scenes = heygen.createHeyGenStudioVideo.mock.calls[0][0].scenes;
+    expect(scenes[0]).toMatchObject({ voiceId: "v-sibling" });
+    expect(scenes[1]).toMatchObject({ voiceId: "v-own" });
+  });
+
   it("cannot generate a project the user does not own", async () => {
     prismaMock.videoProject.findFirst.mockResolvedValue(null);
     await expect(generateProject("intruder", "p1", 3)).rejects.toBeInstanceOf(ProjectError);
@@ -268,6 +290,81 @@ describe("generateProject", () => {
     );
     const result = await generateProject("u1", "p1", 3);
     expect(result).toMatchObject({ ok: false, code: "NOT_READY" });
+    expect(ledger.reserveCreditsForGeneration).not.toHaveBeenCalled();
+  });
+});
+
+describe("generateProject: avatar on slides", () => {
+  const slideScene = { id: "s0", orderIndex: 0, title: "Agenda", script: "Here is the plan", kind: "SLIDE", avatarId: null, avatarLookId: null, voiceId: null, voiceName: null, backgroundColor: null, mediaUrl: null, mediaDurationSeconds: null, motionPrompt: null, slideImageId: "img1", slideImage: { id: "img1", url: "https://blob.example/s.png", width: 1600, height: 900 }, avatarDisplay: "BUBBLE", avatarPosition: null, avatarSize: null };
+  const silentImage = { id: "s3", orderIndex: 3, title: "", script: "", kind: "IMAGE", avatarId: null, avatarLookId: null, voiceId: null, voiceName: null, backgroundColor: null, mediaUrl: "https://example.com/pic.png", mediaDurationSeconds: 4, motionPrompt: null };
+  const overlayProject = () => {
+    const base = project();
+    return { ...base, avatarOverlay: true, avatarOverlayPosition: "TOP_LEFT", avatarOverlaySize: "LARGE", watermarkUrl: null, watermarkPosition: "BOTTOM_RIGHT", scenes: [slideScene, ...base.scenes, silentImage] };
+  };
+
+  it("queues one clip per slide and avatar scene, saves the layout, and starts the first clips", async () => {
+    prismaMock.videoProject.findFirst.mockResolvedValue(overlayProject());
+
+    expect(await generateProject("u1", "p1", 3)).toEqual({ ok: true, generatedVideoId: "gv1" });
+    expect(heygen.createHeyGenStudioVideo).not.toHaveBeenCalled();
+    const clips = prismaMock.overlayClip.createMany.mock.calls[0][0].data;
+    expect(clips.map((c: { order: number }) => c.order)).toEqual([1, 2, 3]);
+    // The slide's clip is the avatar speaking the slide's narration, in its own voice.
+    expect(clips[0].request).toMatchObject({
+      engine: "avatar_iii",
+      aspectRatio: "16:9",
+      title: "Launch video, scene 1",
+      scene: { kind: "avatar", avatarId: "hl-1", script: "Here is the plan", voiceId: "v-default" },
+    });
+    expect(clips[2].request.scene).toMatchObject({ kind: "avatar", voiceId: "v-own", backgroundColor: "#112233" });
+    const videoUpdate = prismaMock.generatedVideo.update.mock.calls.find((c) => c[0].data.overlayLayout)![0].data;
+    expect(videoUpdate).toMatchObject({ status: "PROCESSING" });
+    expect(videoUpdate.overlayLayout).toEqual({
+      aspectRatio: "16:9",
+      watermark: null,
+      scenes: [
+        { order: 1, kind: "SLIDE", slideUrl: "https://blob.example/renditions/img1.png", display: "BUBBLE", position: "TOP_LEFT", size: "LARGE" },
+        { order: 2, kind: "AVATAR" },
+        { order: 3, kind: "AVATAR" },
+        { order: 4, kind: "IMAGE", mediaUrl: "https://example.com/pic.png", durationSeconds: 4 },
+      ],
+    });
+    expect(overlayWorker.advanceOverlayVideo).toHaveBeenCalledWith("gv1");
+  });
+
+  it("uses a slide's own placement over the project's", async () => {
+    const own = { ...slideScene, avatarDisplay: "HIDDEN", avatarPosition: "CENTER", avatarSize: "SMALL" };
+    prismaMock.videoProject.findFirst.mockResolvedValue({ ...overlayProject(), scenes: [own] });
+
+    expect(await generateProject("u1", "p1", 3)).toEqual({ ok: true, generatedVideoId: "gv1" });
+    const layout = prismaMock.generatedVideo.update.mock.calls.find((c) => c[0].data.overlayLayout)![0].data.overlayLayout;
+    expect(layout.scenes[0]).toMatchObject({ display: "HIDDEN", position: "CENTER", size: "SMALL" });
+    // A hidden slide still needs its clip: that's where the voice comes from.
+    expect(prismaMock.overlayClip.createMany.mock.calls[0][0].data).toHaveLength(1);
+  });
+
+  it("renders the usual way while avatar on slides isn't available to the user", async () => {
+    overlayAccess.avatarOverlayEnabledFor.mockResolvedValueOnce(false);
+    prismaMock.videoProject.findFirst.mockResolvedValue(overlayProject());
+
+    expect(await generateProject("u1", "p1", 3)).toEqual({ ok: true, generatedVideoId: "gv1" });
+    expect(heygen.createHeyGenStudioVideo).toHaveBeenCalledTimes(1);
+    expect(prismaMock.overlayClip.createMany).not.toHaveBeenCalled();
+    expect(overlayWorker.advanceOverlayVideo).not.toHaveBeenCalled();
+  });
+
+  it("reports a clip the provider refused straight away", async () => {
+    prismaMock.videoProject.findFirst.mockResolvedValue(overlayProject());
+    overlayWorker.advanceOverlayVideo.mockResolvedValueOnce("failed");
+    prismaMock.generatedVideo.findUnique.mockResolvedValue({ errorMessage: "Scene 1 couldn't be started: Voice not found" });
+
+    expect(await generateProject("u1", "p1", 3)).toEqual({ ok: false, code: "HEYGEN_ERROR", error: "Scene 1 couldn't be started: Voice not found" });
+    expect(prismaMock.videoProject.updateMany.mock.calls.at(-1)?.[0].data).toEqual({ status: "FAILED" });
+  });
+
+  it("refuses a narrated image scene before reserving anything", async () => {
+    prismaMock.videoProject.findFirst.mockResolvedValue({ ...overlayProject(), scenes: [slideScene, { ...silentImage, script: "Narrated" }] });
+    expect(await generateProject("u1", "p1", 3)).toMatchObject({ ok: false, code: "NOT_READY" });
     expect(ledger.reserveCreditsForGeneration).not.toHaveBeenCalled();
   });
 });

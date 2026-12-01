@@ -12,6 +12,7 @@ const createHeyGenVideo = vi.fn();
 const createHeyGenStudioVideo = vi.fn();
 const findFirstBackgroundMedia = vi.fn();
 const updateAvatarLook = vi.fn();
+const findFirstAvatarLook = vi.fn(async () => null);
 const reconcileCredits = vi.fn();
 const releaseReservationForVideo = vi.fn();
 const reserveCreditsForGeneration = vi.fn();
@@ -34,6 +35,7 @@ vi.mock("@/lib/prisma", () => ({
     },
     avatarLook: {
       update: (...args: unknown[]) => updateAvatarLook(...args),
+      findFirst: () => findFirstAvatarLook(),
     },
     usageLedgerEntry: {
       update: (...args: unknown[]) => updateUsageLedgerEntry(...args),

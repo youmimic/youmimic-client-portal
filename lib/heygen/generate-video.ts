@@ -1,7 +1,6 @@
 import prisma from "@/lib/prisma";
 import { friendlyVideoError } from "@/lib/video-errors";
 import {
-  getHeyGenAvatarLook,
   getHeyGenVideoStatus,
   createHeyGenVideo,
   createHeyGenStudioVideo,
@@ -17,6 +16,7 @@ import { BACKGROUND_REJECTED_MESSAGE, BackgroundMediaError, isBackgroundRemovalR
 import { adjustedBackgroundUrl } from "@/lib/backgrounds/renditions";
 import { backgroundsEnabledFor } from "@/lib/backgrounds/access";
 import type { BackgroundAdjust } from "@/lib/backgrounds/adjust";
+import { defaultVoiceForLook } from "@/lib/heygen/look-voice";
 
 // Maps the lowercase HeyGen API value (also what lib/validations/video.ts's
 // generateVideoSchema accepts from the client) to the Prisma enum value
@@ -120,13 +120,12 @@ export async function generateAvatarVideo(
     resolvedLookId = null;
   }
 
-  // A voice picked in the workspace wins; otherwise fall back to the look's
-  // own default voice (the original behaviour).
+  // A voice picked in the workspace wins; otherwise the look's own default
+  // voice, or one borrowed from another look of the same avatar.
   let voiceId: string | null = options.voiceId ?? null;
   if (!voiceId) {
     try {
-      const look = await getHeyGenAvatarLook(heygenLookId);
-      voiceId = look.default_voice_id;
+      voiceId = await defaultVoiceForLook(heygenLookId);
     } catch (err) {
       const message = err instanceof HeyGenApiError ? err.message : "Unknown error";
       console.error("Avatar look-up failed:", message);

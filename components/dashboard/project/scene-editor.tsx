@@ -27,6 +27,8 @@ import { BackgroundPicker } from "@/components/dashboard/background-picker";
 import type { BackgroundAdjust } from "@/lib/backgrounds/adjust";
 import { GenerateScriptButton } from "@/components/dashboard/project/generate-script-button";
 import { ImageCropPicker } from "@/components/dashboard/project/image-crop-picker";
+import { SlideAvatarPreview, SlideAvatarSettings } from "@/components/dashboard/project/avatar-overlay";
+import type { OverlayPosition, OverlaySize } from "@/lib/projects/overlay/composition";
 import {
   DEFAULT_MEDIA_DURATION,
   HEX_COLOR,
@@ -57,8 +59,23 @@ export type SceneEdit = Partial<
 // Who speaks and how the scene looks. Kept apart from SceneEdit because the
 // workspace sends avatar, look and voice changes to every ticked scene.
 export type SceneSettingsPatch = Partial<
-  Pick<SceneData, "avatarId" | "avatarLookId" | "voiceId" | "voiceName" | "backgroundColor" | "motionPrompt">
+  Pick<
+    SceneData,
+    | "avatarId"
+    | "avatarLookId"
+    | "voiceId"
+    | "voiceName"
+    | "backgroundColor"
+    | "motionPrompt"
+    | "avatarDisplay"
+    | "avatarPosition"
+    | "avatarSize"
+  >
 >;
+
+// Avatar on slides, when on for this project: where a slide's circle goes
+// unless the slide picks its own spot.
+export type SlideOverlayDefaults = { position: OverlayPosition; size: OverlaySize } | null;
 
 export type SceneSelection = { count: number; includesThisScene: boolean } | null;
 
@@ -593,6 +610,7 @@ export function SceneEditor({
   disabled,
   showIssues,
   aspectRatio,
+  slideOverlay = null,
   selection,
   onChange,
   onSettingsChange,
@@ -612,6 +630,7 @@ export function SceneEditor({
   disabled: boolean;
   showIssues: boolean;
   aspectRatio: string;
+  slideOverlay?: SlideOverlayDefaults;
   selection: SceneSelection;
   onChange: (patch: SceneEdit) => void;
   onSettingsChange: (patch: SceneSettingsPatch) => void;
@@ -627,7 +646,10 @@ export function SceneEditor({
   // Only show the "needs a script"/"needs a link" errors once the person has
   // had a chance to fill the scene in, or has tried to generate.
   const visibleErrors = showIssues ? errors : errors.filter((e) => e.code !== "EMPTY_SCRIPT" && e.code !== "NO_MEDIA");
-  const kindHint = KIND_OPTIONS.find((o) => o.value === scene.kind)?.hint;
+  const kindHint =
+    scene.kind === "SLIDE" && slideOverlay
+      ? "The slide fills the screen while your avatar talks from a circle. Change it for this slide below."
+      : KIND_OPTIONS.find((o) => o.value === scene.kind)?.hint;
   const firstBlank = number === 1 && totalScenes === 1 && !scene.script.trim();
 
   return (
@@ -723,6 +745,7 @@ export function SceneEditor({
               engine={engine}
               disabled={disabled}
               aspectRatio={aspectRatio}
+              slideOverlay={slideOverlay}
               selection={selection}
               onChange={onChange}
               onSettingsChange={onSettingsChange}
@@ -767,6 +790,7 @@ function SlideSceneContent({
   engine,
   disabled,
   aspectRatio,
+  slideOverlay,
   selection,
   onChange,
   onSettingsChange,
@@ -779,6 +803,7 @@ function SlideSceneContent({
   engine: VideoEngineValue;
   disabled: boolean;
   aspectRatio: string;
+  slideOverlay: SlideOverlayDefaults;
   selection: SceneSelection;
   onChange: (patch: SceneEdit) => void;
   onSettingsChange: (patch: SceneSettingsPatch) => void;
@@ -789,6 +814,11 @@ function SlideSceneContent({
   const [error, setError] = useState<string | null>(null);
   const avatar = resolved.avatarId ? (avatars.find((a) => a.id === resolved.avatarId) ?? null) : null;
   const image = scene.slideImage;
+  // The look shown in the circle preview: the chosen one, else the first ready one.
+  const previewLook = avatar
+    ? (avatar.looks.find((l) => l.id === resolved.avatarLookId) ?? avatar.looks.find((l) => l.ready) ?? null)
+    : null;
+  const previewPhoto = previewLook?.previewUrl ?? avatar?.previewUrl ?? null;
 
   async function upload(file: File) {
     setError(null);
@@ -859,6 +889,15 @@ function SlideSceneContent({
               </Button>
             </div>
           )}
+          {image && slideOverlay && (
+            <SlideAvatarPreview
+              aspectRatio={aspectRatio}
+              display={scene.avatarDisplay}
+              position={scene.avatarPosition ?? slideOverlay.position}
+              size={scene.avatarSize ?? slideOverlay.size}
+              photoUrl={previewPhoto}
+            />
+          )}
           {uploading && (
             <div className="absolute inset-0 flex items-center justify-center bg-background/70">
               <Loader2 className="h-5 w-5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
@@ -901,6 +940,28 @@ function SlideSceneContent({
         showTips
         onChange={onChange}
       />
+
+      {slideOverlay && (
+        <div className="space-y-3">
+          <SlideAvatarSettings
+            display={scene.avatarDisplay}
+            position={scene.avatarPosition}
+            size={scene.avatarSize}
+            projectPosition={slideOverlay.position}
+            projectSize={slideOverlay.size}
+            disabled={disabled}
+            onChange={onSettingsChange}
+          />
+          <SelectionNote selection={selection} fields="Avatar" />
+          <AvatarLookPicker
+            avatars={avatars}
+            avatarId={resolved.avatarId}
+            lookId={resolved.avatarLookId}
+            disabled={disabled}
+            onChange={(avatarId, lookId) => onSettingsChange({ avatarId, avatarLookId: lookId })}
+          />
+        </div>
+      )}
 
       <div className="space-y-2">
         <SelectionNote selection={selection} fields="Voice" />

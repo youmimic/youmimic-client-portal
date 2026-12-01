@@ -22,6 +22,23 @@ const nullableId = id.nullable();
 // from a stale tab is rejected instead of overwriting newer edits.
 const expectedVersion = z.number().int().positive();
 
+export const AVATAR_OVERLAY_SIZES = ["small", "medium", "large"] as const;
+export const AVATAR_OVERLAY_POSITIONS = [
+  "top_left",
+  "top_center",
+  "top_right",
+  "center_left",
+  "center",
+  "center_right",
+  "bottom_left",
+  "bottom_center",
+  "bottom_right",
+] as const;
+// Scene fields travel in the editor's own (uppercase) form, like a scene's kind.
+export const SCENE_AVATAR_DISPLAYS = ["BUBBLE", "HIDDEN", "FULL_SCREEN"] as const;
+const SCENE_AVATAR_POSITIONS = AVATAR_OVERLAY_POSITIONS.map((p) => p.toUpperCase()) as Uppercase<(typeof AVATAR_OVERLAY_POSITIONS)[number]>[];
+const SCENE_AVATAR_SIZES = AVATAR_OVERLAY_SIZES.map((s) => s.toUpperCase()) as Uppercase<(typeof AVATAR_OVERLAY_SIZES)[number]>[];
+
 export const createProjectSchema = z.object({
   title: z.string().trim().max(PROJECT_TITLE_MAX).optional(),
   avatarId: id.optional(),
@@ -41,6 +58,10 @@ export const updateProjectSchema = z
     captionsEnabled: z.boolean().optional(),
     watermarkUrl: z.string().trim().max(MEDIA_URL_MAX).nullable().optional(),
     watermarkPosition: z.enum(WATERMARK_POSITIONS).optional(),
+    // Avatar on slides (lib/projects/overlay/).
+    avatarOverlay: z.boolean().optional(),
+    avatarOverlayPosition: z.enum(AVATAR_OVERLAY_POSITIONS).optional(),
+    avatarOverlaySize: z.enum(AVATAR_OVERLAY_SIZES).optional(),
   })
   .strict();
 
@@ -71,6 +92,10 @@ export const updateSceneSchema = z
     backgroundMediaId: nullableId.optional(),
     // Photo adjustments for that background; null clears them.
     backgroundAdjust: backgroundAdjustSchema.nullable().optional(),
+    // Avatar on slides: this slide's avatar; null position/size use the project's.
+    avatarDisplay: z.enum(SCENE_AVATAR_DISPLAYS).optional(),
+    avatarPosition: z.enum(SCENE_AVATAR_POSITIONS).nullable().optional(),
+    avatarSize: z.enum(SCENE_AVATAR_SIZES).nullable().optional(),
   })
   .strict();
 

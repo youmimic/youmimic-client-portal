@@ -740,6 +740,14 @@ model VideoProject {
   // top-level flag on a studio job — see lib/heygen.ts.
   captionsEnabled Boolean @default(false)
 
+  // Avatar on slides (picture in picture): slides fill the frame and the
+  // avatar talks from a circle in one corner. Rendered as one clip per scene
+  // plus a HyperFrames composition (lib/projects/overlay/), not as one studio
+  // job. Captions aren't available in this mode.
+  avatarOverlay         Boolean               @default(false)
+  avatarOverlayPosition AvatarOverlayPosition @default(BOTTOM_RIGHT)
+  avatarOverlaySize     AvatarOverlaySize     @default(MEDIUM)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -862,6 +870,14 @@ model VideoScene {
   // blur}, lib/backgrounds/adjust.ts). Null means unadjusted.
   backgroundAdjust  Json?
 
+  // Avatar on slides, SLIDE scenes only (lib/projects/overlay/): how this
+  // slide shows its avatar. Null position/size use the project's setting.
+  // HIDDEN keeps the avatar's voice but not its picture; FULL_SCREEN shows
+  // the avatar instead of the slide.
+  avatarDisplay  SceneAvatarDisplay     @default(BUBBLE)
+  avatarPosition AvatarOverlayPosition?
+  avatarSize     AvatarOverlaySize?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -906,6 +922,60 @@ enum WatermarkPosition {
   TOP_RIGHT
   BOTTOM_LEFT
   BOTTOM_RIGHT
+}
+
+enum AvatarOverlayPosition {
+  TOP_LEFT
+  TOP_CENTER
+  TOP_RIGHT
+  CENTER_LEFT
+  CENTER
+  CENTER_RIGHT
+  BOTTOM_LEFT
+  BOTTOM_CENTER
+  BOTTOM_RIGHT
+}
+
+enum SceneAvatarDisplay {
+  BUBBLE
+  HIDDEN
+  FULL_SCREEN
+}
+
+enum AvatarOverlaySize {
+  SMALL
+  MEDIUM
+  LARGE
+}
+
+enum OverlayClipStatus {
+  QUEUED
+  RENDERING
+  READY
+  FAILED
+}
+
+// One provider clip of an avatar-on-slides render: the avatar speaking one
+// scene's narration (a corner bubble over a slide, or a full-frame avatar
+// scene). request is the one-scene studio job, kept so clips can be started
+// a few at a time. Deleted from the provider once the video is finished.
+model OverlayClip {
+  id               String            @id @default(cuid())
+  generatedVideoId String
+  order            Int
+  request          Json
+  status           OverlayClipStatus @default(QUEUED)
+  heygenVideoId    String?           @unique
+  durationSeconds  Float?
+  error            String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  generatedVideo GeneratedVideo @relation(fields: [generatedVideoId], references: [id], onDelete: Cascade)
+
+  @@unique([generatedVideoId, order])
+  @@index([status])
+  @@map("overlay_clips")
 }
 
 // Avatar Studio (v1, script-only): one row per HeyGen video generation job.
@@ -988,6 +1058,16 @@ model GeneratedVideo {
   projectId     String?
   sceneSnapshot Json?
   project       VideoProject? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  // Avatar-on-slides renders only (lib/projects/overlay/). heygenVideoId
+  // stays null for these, so the webhook, sweep and URL-refresh paths built
+  // around one provider video leave them alone; the overlay worker drives
+  // them instead. overlayLayout is the composition plan (corner, size, the
+  // slide and media per scene); the finished file is stored on Blob.
+  overlayLayout       Json?
+  hyperframesRenderId String?       @unique
+  composeStartedAt    DateTime?
+  overlayClips        OverlayClip[]
 
   user               User               @relation(fields: [userId], references: [id], onDelete: Cascade)
   // Deleting an avatar still deletes the videos made with it.

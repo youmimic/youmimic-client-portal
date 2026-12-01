@@ -37,7 +37,7 @@ export default async function AdminEnterpriseDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const session = await auth();
-  if (!session?.user?.adminRole) redirect("/dashboard");
+  if (!session?.user?.adminRole) notFound();
 
   const actorRole = session.user.adminRole as AdminRole;
   if (!canViewEnterprises(actorRole)) redirect("/dashboard");

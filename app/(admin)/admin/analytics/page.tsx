@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import { redirect, notFound } from "next/navigation";
 import { auth } from "@/auth";
 import { Activity, Clock, Eye, Users } from "lucide-react";
 import type { AdminRole } from "@/app/generated/prisma/client";
@@ -17,7 +17,7 @@ function formatDuration(seconds: number): string {
 
 export default async function AdminAnalyticsPage() {
   const session = await auth();
-  if (!session?.user?.adminRole) redirect("/dashboard");
+  if (!session?.user?.adminRole) notFound();
 
   const actorRole = session.user.adminRole as AdminRole;
   if (!canViewAnalytics(actorRole)) redirect("/admin");

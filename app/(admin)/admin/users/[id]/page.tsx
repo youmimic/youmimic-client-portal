@@ -1,4 +1,4 @@
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { auth } from "@/auth";
@@ -18,7 +18,7 @@ export default async function AdminUserDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const session = await auth();
-  if (!session?.user?.adminRole) redirect("/dashboard");
+  if (!session?.user?.adminRole) notFound();
 
   const { id } = await params;
 

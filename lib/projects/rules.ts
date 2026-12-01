@@ -77,7 +77,25 @@ export type SceneData = {
   backgroundMedia: BackgroundMediaRef | null;
   // Photo adjustments for that background (null = unadjusted).
   backgroundAdjust: BackgroundAdjust | null;
+  // Avatar on slides, SLIDE scenes only: how this slide shows its avatar.
+  // Null position/size use the project's setting.
+  avatarDisplay: SceneAvatarDisplayValue;
+  avatarPosition: AvatarOverlayPositionValue | null;
+  avatarSize: AvatarOverlaySizeValue | null;
 };
+
+export type SceneAvatarDisplayValue = "BUBBLE" | "HIDDEN" | "FULL_SCREEN";
+export type AvatarOverlayPositionValue =
+  | "TOP_LEFT"
+  | "TOP_CENTER"
+  | "TOP_RIGHT"
+  | "CENTER_LEFT"
+  | "CENTER"
+  | "CENTER_RIGHT"
+  | "BOTTOM_LEFT"
+  | "BOTTOM_CENTER"
+  | "BOTTOM_RIGHT";
+export type AvatarOverlaySizeValue = "SMALL" | "MEDIUM" | "LARGE";
 
 export type BackgroundMediaRef = { id: string; kind: "IMAGE" | "VIDEO"; url: string };
 export type BackgroundRemovalValue = "UNKNOWN" | "SUPPORTED" | "UNSUPPORTED";
@@ -194,9 +212,15 @@ export type SceneIssue = {
     | "NO_DURATION"
     | "NO_VOICE"
     | "NO_SLIDE"
-    | "BACKGROUND_NOT_SUPPORTED";
+    | "BACKGROUND_NOT_SUPPORTED"
+    | "OVERLAY_UNSUPPORTED";
   message: string;
 };
+
+// Project-wide render options that change what a scene needs.
+// avatarOverlay: "avatar on slides" (lib/projects/overlay/), where each slide
+// shows its avatar talking from a corner.
+export type RenderOptions = { avatarOverlay?: boolean };
 
 // Catches leftover placeholder text like "[name]" or "[Company]" — most
 // often a hand-written draft that was never filled in, or an AI-generated
@@ -205,6 +229,12 @@ export type SceneIssue = {
 // square bracket, so this is a reliable enough signal for a warning without
 // needing a fixed word list.
 export const PLACEHOLDER_PATTERN = /\[[^[\]]+\]/;
+
+function avatarIsReady(avatars: AvatarOption[], resolved: { avatarId: string | null; avatarLookId: string | null }): boolean {
+  const avatar = avatars.find((a) => a.id === resolved.avatarId);
+  const look = avatar?.looks.find((l) => l.id === resolved.avatarLookId);
+  return !!avatar && avatar.usable && (avatar.looks.length === 0 || (resolved.avatarLookId ? !!look?.ready : true));
+}
 
 export function sceneLabel(scene: SceneData, number: number): string {
   return scene.title.trim() ? `Scene ${number} (${scene.title.trim()})` : `Scene ${number}`;
@@ -256,6 +286,7 @@ export function validateScene(
   defaults: ProjectDefaults,
   avatars: AvatarOption[],
   engine: VideoEngineValue,
+  options: RenderOptions = {},
 ): SceneIssue[] {
   const issues: SceneIssue[] = [];
   const label = sceneLabel(scene, number);
@@ -273,14 +304,8 @@ export function validateScene(
 
     if (!resolved.avatarId) {
       push("error", "NO_AVATAR", `${label} needs an avatar. Choose one in the scene settings.`);
-    } else {
-      const avatar = avatars.find((a) => a.id === resolved.avatarId);
-      const look = avatar?.looks.find((l) => l.id === resolved.avatarLookId);
-      const readyAvatar =
-        !!avatar && avatar.usable && (avatar.looks.length === 0 || (resolved.avatarLookId ? !!look?.ready : true));
-      if (!readyAvatar) {
-        push("error", "AVATAR_NOT_READY", `${label} uses an avatar or look that isn't ready yet. Choose another one.`);
-      }
+    } else if (!avatarIsReady(avatars, resolved)) {
+      push("error", "AVATAR_NOT_READY", `${label} uses an avatar or look that isn't ready yet. Choose another one.`);
     }
 
     if (scene.backgroundColor !== null && !HEX_COLOR.test(scene.backgroundColor)) {
@@ -306,6 +331,16 @@ export function validateScene(
       push("error", "EMPTY_SCRIPT", `${label} needs narration before it can be generated. Write what should be said over the slide.`);
     } else {
       pushScriptIssues(issues, scene, label, script, engine);
+      if (options.avatarOverlay) {
+        // The avatar talks from the corner, so the slide needs one (its own
+        // voice is then the fallback narration voice, as below).
+        if (!resolved.avatarId) {
+          push("error", "NO_AVATAR", `${label} needs an avatar to show in the corner. Choose one for the scene or set a project avatar.`);
+        } else if (!avatarIsReady(avatars, resolved)) {
+          push("error", "AVATAR_NOT_READY", `${label} uses an avatar or look that isn't ready yet. Choose another one.`);
+        }
+        return issues.map((i) => ({ ...i, sceneNumber: number }));
+      }
       // With no voice chosen, the scene's avatar's own voice narrates it
       // (lib/projects/generate.ts resolves it the same way as an avatar scene).
       const avatar = resolved.avatarId ? avatars.find((a) => a.id === resolved.avatarId) : undefined;
@@ -325,7 +360,15 @@ export function validateScene(
     push("error", "BAD_MEDIA_URL", `${label}'s link doesn't look like a valid web address.`);
   }
 
-  if (script) {
+  if (script && options.avatarOverlay) {
+    // Narration without an avatar needs speech on its own, which the
+    // avatar-on-slides render can't make yet.
+    push(
+      "error",
+      "OVERLAY_UNSUPPORTED",
+      `${label} has narration over ${mediaWord}, which avatar on slides doesn't support yet. Remove the narration, use a slide instead, or turn avatar on slides off.`,
+    );
+  } else if (script) {
     pushScriptIssues(issues, scene, label, script, engine);
     if (!resolved.voiceId) {
       push("error", "NO_VOICE", `${label} needs a voice for its narration. Choose one in the scene settings or set a project voice.`);
@@ -379,6 +422,7 @@ export function evaluateProject(
   defaults: ProjectDefaults,
   avatars: AvatarOption[],
   engine: VideoEngineValue,
+  options: RenderOptions = {},
 ): ProjectReadiness {
   const ordered = [...scenes].sort((a, b) => a.orderIndex - b.orderIndex);
   const issues: SceneIssue[] = [];
@@ -388,7 +432,7 @@ export function evaluateProject(
   let hasMediaScenes = false;
 
   ordered.forEach((scene, i) => {
-    const sceneIssues = validateScene(scene, i + 1, defaults, avatars, engine);
+    const sceneIssues = validateScene(scene, i + 1, defaults, avatars, engine, options);
     issues.push(...sceneIssues);
     const hasError = sceneIssues.some((x) => x.severity === "error");
     const hasContent = scene.script.trim() || scene.title.trim() || (scene.mediaUrl ?? "").trim() || scene.slideImage;

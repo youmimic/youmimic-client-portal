@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import { redirect, notFound } from "next/navigation";
 import { auth } from "@/auth";
 import type { AdminRole } from "@/app/generated/prisma/client";
 import { canManageContent } from "@/lib/admin/rbac";
@@ -22,7 +22,7 @@ export const dynamic = "force-dynamic";
 // inherits proxy.ts's blanket /admin-prefix adminRole check for free.
 export default async function StudioPage() {
   const session = await auth();
-  if (!session?.user?.adminRole) redirect("/dashboard");
+  if (!session?.user?.adminRole) notFound();
 
   const actorRole = session.user.adminRole as AdminRole;
   if (!canManageContent(actorRole)) redirect("/admin");

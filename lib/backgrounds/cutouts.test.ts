@@ -7,14 +7,15 @@ import ffmpegPath from "ffmpeg-static";
 import sharp from "sharp";
 
 const db = vi.hoisted(() => ({
-  avatarLook: { findMany: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
+  avatarLook: { findMany: vi.fn(), findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
   appSetting: { findUnique: vi.fn() },
 }));
 const heygen = vi.hoisted(() => ({
   createHeyGenTransparentClip: vi.fn(),
   deleteHeyGenVideo: vi.fn(async () => {}),
-  getHeyGenAvatarLook: vi.fn(async () => ({ default_voice_id: "voice-x" })),
+  getHeyGenAvatarLook: vi.fn(async (): Promise<{ default_voice_id: string | null }> => ({ default_voice_id: "voice-x" })),
   getHeyGenVideoStatus: vi.fn(),
+  listHeyGenVoices: vi.fn(async () => ({ voices: [{ voice_id: "any-english" }], hasMore: false, nextToken: null })),
 }));
 const blob = vi.hoisted(() => ({ put: vi.fn(async (p: string) => ({ url: `https://x.public.blob.vercel-storage.com/${p}` })), del: vi.fn(async () => {}) }));
 vi.mock("@/lib/prisma", () => ({ default: db }));
@@ -61,6 +62,7 @@ describe("extractCutoutFrame (real ffmpeg)", () => {
 const now = new Date("2026-11-27T05:00:00Z");
 const look = (over: Record<string, unknown> = {}) => ({
   id: "lk1",
+  avatarId: "av1",
   name: "L03",
   heygenLookId: "hg-l03",
   defaultVoiceId: "v1",
@@ -89,6 +91,29 @@ describe("processCutoutQueue", () => {
     expect(await processCutoutQueue(now)).toMatchObject({ started: 1 });
     expect(heygen.createHeyGenTransparentClip).toHaveBeenCalledWith(expect.objectContaining({ avatarId: "hg-l03", voiceId: "v1" }));
     expect(updates()[0]).toMatchObject({ cutoutStatus: "RENDERING", cutoutHeygenVideoId: "clip1" });
+  });
+
+  it("finds a voice for looks without a default: provider, then another look of the avatar, then any English voice", async () => {
+    heygen.createHeyGenTransparentClip.mockResolvedValue({ video_id: "clip1" });
+    const noVoice = look({ defaultVoiceId: null });
+
+    heygen.getHeyGenAvatarLook.mockResolvedValueOnce({ default_voice_id: "from-provider" });
+    db.avatarLook.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([noVoice]);
+    await processCutoutQueue(now);
+    expect(heygen.createHeyGenTransparentClip.mock.calls.at(-1)![0]).toMatchObject({ voiceId: "from-provider" });
+
+    heygen.getHeyGenAvatarLook.mockResolvedValueOnce({ default_voice_id: null });
+    db.avatarLook.findFirst.mockResolvedValueOnce({ defaultVoiceId: "sibling-voice" });
+    db.avatarLook.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([noVoice]);
+    await processCutoutQueue(now);
+    expect(db.avatarLook.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { avatarId: "av1", id: { not: "lk1" }, defaultVoiceId: { not: null } } }));
+    expect(heygen.createHeyGenTransparentClip.mock.calls.at(-1)![0]).toMatchObject({ voiceId: "sibling-voice" });
+
+    heygen.getHeyGenAvatarLook.mockRejectedValueOnce(new Error("look lookup failed"));
+    db.avatarLook.findFirst.mockResolvedValueOnce(null);
+    db.avatarLook.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([noVoice]);
+    expect(await processCutoutQueue(now)).toMatchObject({ started: 1 });
+    expect(heygen.createHeyGenTransparentClip.mock.calls.at(-1)![0]).toMatchObject({ voiceId: "any-english" });
   });
 
   it("a refusal marks the look as impossible to cut out, and unsupported only if not yet checked", async () => {

@@ -1,7 +1,13 @@
 import crypto from "crypto";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { reconcileVideoWithHeyGen } from "@/lib/heygen/generate-video";
+import { advanceOverlayVideo } from "@/lib/projects/overlay/render";
+
+// An avatar-on-slides clip finishing can lead straight into composing the
+// final video (downloads, a zip upload, the HyperFrames request), which runs
+// after the response so the provider still gets its quick 2xx.
+export const maxDuration = 800;
 
 // HeyGen signs the raw request body with HMAC-SHA256 using the endpoint's
 // signing secret, sent as the Heygen-Signature header (hex digest), plus a
@@ -75,6 +81,20 @@ export async function POST(req: Request) {
     select: { id: true, lastWebhookEventId: true, engine: true, resolution: true },
   });
   if (!local) {
+    // One scene clip of an avatar-on-slides render (lib/projects/overlay/):
+    // not a video of its own, just a nudge to move that render along.
+    const clip = await prisma.overlayClip.findUnique({ where: { heygenVideoId: videoId }, select: { generatedVideoId: true } });
+    if (clip) {
+      after(async () => {
+        try {
+          await advanceOverlayVideo(clip.generatedVideoId);
+        } catch (err) {
+          console.error(`Moving overlay video ${clip.generatedVideoId} along failed:`, err);
+        }
+      });
+      return NextResponse.json({ received: true });
+    }
+
     // The generation code now creates its GeneratedVideo row before ever
     // calling HeyGen (lib/heygen/generate-video.ts, lib/projects/generate.ts)
     // specifically so this should never happen for a real, successfully

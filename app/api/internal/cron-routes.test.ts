@@ -12,6 +12,7 @@ const work = vi.hoisted(() => ({
   processCheckoutDraftLifecycle: vi.fn(async () => ({ sent2d: 0 })),
   processBookingReminders: vi.fn(async () => ({ sent: 0 })),
   processCutoutQueue: vi.fn(async () => ({ started: 0 })),
+  processOverlayRenders: vi.fn(async () => ({ checked: 0 })),
 }));
 vi.mock("@/lib/heygen/generate-video", () => ({
   refreshExpiringVideoUrls: work.refreshExpiringVideoUrls,
@@ -21,6 +22,7 @@ vi.mock("@/lib/slides/images", () => ({ removeSlideImagesAfterRender: work.remov
 vi.mock("@/lib/backgrounds/media", () => ({ removeUnusedBackgroundMedia: work.removeUnusedBackgroundMedia }));
 vi.mock("@/lib/checkout/process-draft-lifecycle", () => ({ processCheckoutDraftLifecycle: work.processCheckoutDraftLifecycle }));
 vi.mock("@/lib/backgrounds/cutouts", () => ({ processCutoutQueue: work.processCutoutQueue }));
+vi.mock("@/lib/projects/overlay/render", () => ({ processOverlayRenders: work.processOverlayRenders }));
 vi.mock("@/lib/bookings/process-reminders", () => ({ processBookingReminders: work.processBookingReminders }));
 vi.mock("@/lib/stripe/avatar-billing", () => ({ provisionAvatarStorageSubscription: vi.fn(), retryLegacyAvatarSubscription: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ default: { subscription: { findMany: vi.fn(async () => []) }, enterprise: { findUnique: vi.fn() } } }));
@@ -28,8 +30,9 @@ vi.mock("@/lib/prisma", () => ({ default: { subscription: { findMany: vi.fn(asyn
 import * as video from "@/app/api/internal/videos/refresh-expired-urls/route";
 import * as billing from "@/app/api/internal/billing/retry-failed-provisioning/route";
 import * as cutouts from "@/app/api/internal/looks/cutouts/route";
+import * as overlay from "@/app/api/internal/videos/overlay/route";
 
-const routes = { video, billing, cutouts };
+const routes = { video, billing, cutouts, overlay };
 const call = (auth?: string) =>
   new Request("http://localhost/cron", { headers: auth ? { authorization: auth } : {} });
 
@@ -44,8 +47,10 @@ describe("cron routes", () => {
     expect(crons.map((c) => c.path).sort()).toEqual([
       "/api/internal/billing/retry-failed-provisioning",
       "/api/internal/looks/cutouts",
+      "/api/internal/videos/overlay",
       "/api/internal/videos/refresh-expired-urls",
     ]);
+    expect(typeof overlay.GET).toBe("function");
     expect(typeof video.GET).toBe("function");
     expect(typeof billing.GET).toBe("function");
     expect(typeof cutouts.GET).toBe("function");

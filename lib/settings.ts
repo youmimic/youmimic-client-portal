@@ -10,6 +10,9 @@ const DEFAULTS = {
   // While on, every look that becomes ready is queued for a cut-out preview
   // automatically (lib/backgrounds/cutouts.ts).
   autoCutouts: false,
+  // Launch switch: while off, only admins see and can use avatar on slides
+  // (lib/projects/overlay/).
+  avatarOnSlidesForClients: false,
 } as const;
 
 export type SettingKey = keyof typeof DEFAULTS;

@@ -3,7 +3,6 @@ import { friendlyVideoError } from "@/lib/video-errors";
 import prisma from "@/lib/prisma";
 import {
   createHeyGenStudioVideo,
-  getHeyGenAvatarLook,
   HeyGenApiError,
   PUBLIC_AVATAR_VOICE_LOCALE,
   type HeyGenEngine,
@@ -19,7 +18,12 @@ import { mapWithConcurrency } from "@/lib/concurrency";
 import { SlideImageError, slideRenditionUrl } from "@/lib/slides/images";
 import { BackgroundMediaError, isBackgroundRemovalRejection, markLookBackgroundUnsupported } from "@/lib/backgrounds/media";
 import { adjustedBackgroundUrl } from "@/lib/backgrounds/renditions";
+import { defaultVoiceForLook } from "@/lib/heygen/look-voice";
 import { backgroundsEnabledFor, withBackgroundAccess } from "@/lib/backgrounds/access";
+import type { Prisma } from "@/app/generated/prisma/client";
+import { isOverlayAspectRatio } from "@/lib/projects/overlay/composition";
+import { avatarOverlayEnabledFor } from "@/lib/projects/overlay/access";
+import { advanceOverlayVideo, type OverlayClipRequest, type OverlayLayout, type OverlayLayoutScene } from "@/lib/projects/overlay/render";
 
 export type GenerateProjectResult =
   | { ok: true; generatedVideoId: string }
@@ -50,6 +54,7 @@ const WATERMARK_POSITION_TO_API: Record<WatermarkPosition, HeyGenWatermarkPositi
 type AvatarRow = {
   id: string;
   name: string;
+  isPublic: boolean;
   heygenAvatarId: string | null;
   looks: { id: string; heygenLookId: string | null; status: string }[];
 };
@@ -60,7 +65,7 @@ type AvatarRow = {
 function avatarLookFor(
   rows: AvatarRow[],
   resolved: { avatarId: string | null; avatarLookId: string | null },
-): { ok: true; heygenLookId: string; avatarName: string } | { ok: false } {
+): { ok: true; heygenLookId: string; avatarName: string; isPublic: boolean } | { ok: false } {
   const avatar = rows.find((a) => a.id === resolved.avatarId);
   if (!avatar) return { ok: false };
   if (avatar.looks.length > 0) {
@@ -68,9 +73,11 @@ function avatarLookFor(
       ? avatar.looks.find((l) => l.id === resolved.avatarLookId)
       : avatar.looks.find((l) => l.status === "ready");
     if (!look || look.status !== "ready" || !look.heygenLookId) return { ok: false };
-    return { ok: true, heygenLookId: look.heygenLookId, avatarName: avatar.name };
+    return { ok: true, heygenLookId: look.heygenLookId, avatarName: avatar.name, isPublic: avatar.isPublic };
   }
-  return avatar.heygenAvatarId ? { ok: true, heygenLookId: avatar.heygenAvatarId, avatarName: avatar.name } : { ok: false };
+  return avatar.heygenAvatarId
+    ? { ok: true, heygenLookId: avatar.heygenAvatarId, avatarName: avatar.name, isPublic: avatar.isPublic }
+    : { ok: false };
 }
 
 function callbackUrl(): string | undefined {
@@ -114,8 +121,14 @@ export async function generateProject(userId: string, projectId: string, expecte
     defaultVoiceName: project.defaultVoiceName,
   };
   const engineValue = project.engine;
+  // Avatar on slides: rendered as per-scene clips plus a HyperFrames
+  // composition (lib/projects/overlay/) instead of one studio job.
+  // Only while it's available to this user (launch switch); otherwise the
+  // project renders as before.
+  const overlay =
+    project.avatarOverlay && isOverlayAspectRatio(project.aspectRatio) && (await avatarOverlayEnabledFor(userId));
 
-  const readiness = evaluateProject(scenes, defaults, avatars, engineValue);
+  const readiness = evaluateProject(scenes, defaults, avatars, engineValue, { avatarOverlay: overlay });
   if (!readiness.canGenerate) {
     return { ok: false, code: "NOT_READY", error: readiness.summary, issues: readiness.issues.filter((i) => i.severity === "error") };
   }
@@ -145,7 +158,7 @@ export async function generateProject(userId: string, projectId: string, expecte
       ...avatarAccessWhere(userId),
       id: {
         in: scenes
-          .filter((s) => s.kind === "AVATAR" || (s.kind === "SLIDE" && !resolveScene(s, defaults).voiceId))
+          .filter((s) => s.kind === "AVATAR" || (s.kind === "SLIDE" && (overlay || !resolveScene(s, defaults).voiceId)))
           .map((s) => resolveScene(s, defaults).avatarId)
           .filter((x): x is string => !!x),
       },
@@ -161,11 +174,13 @@ export async function generateProject(userId: string, projectId: string, expecte
 
   const providerScenes: HeyGenStudioScene[] = [];
   const snapshot: SnapshotScene[] = [];
+  // Avatar on slides only: what each scene shows, and the clip per scene.
+  const layoutScenes: OverlayLayoutScene[] = [];
+  const clipScenes: { order: number; scene: Extract<HeyGenStudioScene, { kind: "avatar" }> }[] = [];
   const defaultVoiceCache = new Map<string, string | null>();
   const defaultVoiceFor = async (heygenLookId: string): Promise<string | null> => {
     if (!defaultVoiceCache.has(heygenLookId)) {
-      const look = await getHeyGenAvatarLook(heygenLookId);
-      defaultVoiceCache.set(heygenLookId, look.default_voice_id);
+      defaultVoiceCache.set(heygenLookId, await defaultVoiceForLook(heygenLookId));
     }
     return defaultVoiceCache.get(heygenLookId) ?? null;
   };
@@ -221,6 +236,39 @@ export async function generateProject(userId: string, projectId: string, expecte
           return { ok: false, code: "NO_VOICE", error: `${sceneLabel(scene, i + 1)} needs a voice for its narration. Choose one or set a project voice.` };
         }
         const script = scene.script.trim();
+        if (overlay) {
+          // The slide fills the frame and the scene's avatar narrates it
+          // from the corner (readiness already required a ready avatar).
+          const look = avatarLookFor(avatarRows, resolved);
+          if (!look.ok) {
+            await revert();
+            return { ok: false, code: "AVATAR_NOT_READY", error: `${sceneLabel(scene, i + 1)} needs a ready avatar to show in the corner.` };
+          }
+          if (firstAvatarId === null) firstAvatarId = resolved.avatarId;
+          clipScenes.push({
+            order: i + 1,
+            scene: { kind: "avatar", avatarId: look.heygenLookId, script, voiceId, voiceLocale: look.isPublic ? PUBLIC_AVATAR_VOICE_LOCALE : null },
+          });
+          layoutScenes.push({
+            order: i + 1,
+            kind: "SLIDE",
+            slideUrl: imageUrl,
+            display: scene.avatarDisplay,
+            position: scene.avatarPosition ?? project.avatarOverlayPosition,
+            size: scene.avatarSize ?? project.avatarOverlaySize,
+          });
+          snapshot.push({
+            order: i + 1,
+            kind: "SLIDE",
+            title: scene.title,
+            script,
+            avatarName: look.avatarName,
+            voiceName,
+            backgroundColor: null,
+            mediaUrl: imageUrl,
+          });
+          continue;
+        }
         providerScenes.push({ kind: "image", mediaUrl: imageUrl, script, voiceId });
         snapshot.push({
           order: i + 1,
@@ -263,13 +311,7 @@ export async function generateProject(userId: string, projectId: string, expecte
         }
 
         let voiceId = resolved.voiceId;
-        if (!voiceId) {
-          if (!defaultVoiceCache.has(heygenLookId)) {
-            const look = await getHeyGenAvatarLook(heygenLookId);
-            defaultVoiceCache.set(heygenLookId, look.default_voice_id);
-          }
-          voiceId = defaultVoiceCache.get(heygenLookId) ?? null;
-        }
+        if (!voiceId) voiceId = await defaultVoiceFor(heygenLookId);
         if (!voiceId) {
           await revert();
           return { ok: false, code: "NO_VOICE", error: `${sceneLabel(scene, i + 1)} has no voice. Choose a voice for it or set a project voice.` };
@@ -300,7 +342,7 @@ export async function generateProject(userId: string, projectId: string, expecte
         }
         if (background && lookRowId) backgroundLookIds.add(lookRowId);
 
-        providerScenes.push({
+        const avatarScene: Extract<HeyGenStudioScene, { kind: "avatar" }> = {
           kind: "avatar",
           avatarId: heygenLookId,
           script: scene.script.trim(),
@@ -313,7 +355,13 @@ export async function generateProject(userId: string, projectId: string, expecte
           // it on another engine would be rejected, so it's left out.
           motionPrompt: engineValue === "AVATAR_V" ? scene.motionPrompt : null,
           voiceLocale: avatar.isPublic ? PUBLIC_AVATAR_VOICE_LOCALE : null,
-        });
+        };
+        if (overlay) {
+          clipScenes.push({ order: i + 1, scene: avatarScene });
+          layoutScenes.push({ order: i + 1, kind: "AVATAR" });
+        } else {
+          providerScenes.push(avatarScene);
+        }
         snapshot.push({
           order: i + 1,
           kind: "AVATAR",
@@ -344,6 +392,14 @@ export async function generateProject(userId: string, projectId: string, expecte
         }
       }
 
+      if (overlay) {
+        // Readiness only lets silent image and video scenes through here.
+        layoutScenes.push(
+          scene.kind === "IMAGE"
+            ? { order: i + 1, kind: "IMAGE", mediaUrl, durationSeconds: scene.mediaDurationSeconds ?? DEFAULT_MEDIA_DURATION }
+            : { order: i + 1, kind: "VIDEO", mediaUrl },
+        );
+      }
       providerScenes.push(
         scene.kind === "IMAGE"
           ? {
@@ -420,6 +476,48 @@ export async function generateProject(userId: string, projectId: string, expecte
     select: { id: true },
   });
   await prisma.usageLedgerEntry.update({ where: { id: reservation.ledgerEntryId }, data: { videoId: video.id } });
+
+  if (overlay && isOverlayAspectRatio(project.aspectRatio)) {
+    const layout: OverlayLayout = {
+      aspectRatio: project.aspectRatio,
+      watermark: project.watermarkUrl ? { url: project.watermarkUrl, corner: project.watermarkPosition } : null,
+      scenes: layoutScenes,
+    };
+    const clipBase = {
+      engine: ENGINE_TO_API[engineValue],
+      aspectRatio: project.aspectRatio,
+      ...(project.resolution ? { resolution: project.resolution } : {}),
+    };
+    await prisma.$transaction([
+      prisma.generatedVideo.update({
+        where: { id: video.id },
+        data: { status: "PROCESSING" as VideoGenerationStatus, overlayLayout: layout as unknown as Prisma.InputJsonValue },
+      }),
+      prisma.overlayClip.createMany({
+        data: clipScenes.map(({ order, scene }) => {
+          const request: OverlayClipRequest = {
+            ...clipBase,
+            scene,
+            title: `${project.title.trim() || "Video"}, scene ${order}`,
+          };
+          return { generatedVideoId: video.id, order, request: request as unknown as Prisma.InputJsonValue };
+        }),
+      }),
+      prisma.videoProject.updateMany({
+        where: { id: projectId, userId },
+        data: { lastGeneratedHash: projectContentHash({ ...project, engine: engineValue }, scenes) },
+      }),
+    ]);
+    // Starts the first clips now, so a refused avatar or voice shows up
+    // straight away; the webhook and the cron take it from there.
+    const first = await advanceOverlayVideo(video.id);
+    if (first === "failed") {
+      const failed = await prisma.generatedVideo.findUnique({ where: { id: video.id }, select: { errorMessage: true } });
+      await prisma.videoProject.updateMany({ where: { id: projectId, userId }, data: { status: "FAILED" } });
+      return { ok: false, code: "HEYGEN_ERROR", error: failed?.errorMessage ?? "Couldn't start the video." };
+    }
+    return { ok: true, generatedVideoId: video.id };
+  }
 
   try {
     const { video_id } = await createHeyGenStudioVideo({

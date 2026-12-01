@@ -56,6 +56,9 @@ function scene(over: Partial<SceneData> & { id: string; orderIndex: number }): S
     backgroundMedia: null,
 
     backgroundAdjust: null,
+    avatarDisplay: "BUBBLE",
+    avatarPosition: null,
+    avatarSize: null,
     ...over,
   };
 }
@@ -439,5 +442,68 @@ describe("content hash and slides", () => {
     const s1 = scene({ id: "a", orderIndex: 0, kind: "SLIDE", slideImageId: "img1", slideImage: slide });
     const s2 = { ...s1, slideImageId: "img2" };
     expect(projectContentHash(base, [s1])).not.toBe(projectContentHash(base, [s2]));
+  });
+});
+
+describe("avatar on slides readiness", () => {
+  const overlay = { avatarOverlay: true };
+  const noDefaultAvatar: ProjectDefaults = { ...defaults, defaultAvatarId: null, defaultAvatarLookId: null };
+
+  it("needs a ready avatar on every slide, even when a voice is set", () => {
+    const s = scene({ id: "s1", orderIndex: 0, kind: "SLIDE", slideImageId: slide.id, slideImage: slide, voiceId: "v1" });
+    expect(validateScene(s, 1, noDefaultAvatar, avatars, "AVATAR_III")).toEqual([]);
+    expect(validateScene(s, 1, noDefaultAvatar, avatars, "AVATAR_III", overlay).map((i) => i.code)).toEqual(["NO_AVATAR"]);
+    expect(validateScene({ ...s, avatarId: "a2" }, 1, noDefaultAvatar, avatars, "AVATAR_III", overlay).map((i) => i.code)).toEqual(["AVATAR_NOT_READY"]);
+    expect(validateScene(s, 1, defaults, avatars, "AVATAR_III", overlay)).toEqual([]);
+  });
+
+  it("blocks narrated image and video scenes, but lets silent ones through", () => {
+    const narrated = scene({ id: "s1", orderIndex: 0, kind: "IMAGE", mediaUrl: "https://example.com/a.png", script: "Look at this" });
+    expect(validateScene(narrated, 1, defaults, avatars, "AVATAR_III", overlay).map((i) => i.code)).toEqual(["OVERLAY_UNSUPPORTED"]);
+    const silentImage = { ...narrated, script: "", mediaDurationSeconds: 5 };
+    expect(validateScene(silentImage, 1, defaults, avatars, "AVATAR_III", overlay)).toEqual([]);
+    const silentVideo = scene({ id: "s2", orderIndex: 1, kind: "VIDEO", mediaUrl: "https://example.com/a.mp4", script: "" });
+    expect(validateScene(silentVideo, 2, defaults, avatars, "AVATAR_III", overlay)).toEqual([]);
+  });
+
+  it("passes the option through evaluateProject", () => {
+    const scenes = [scene({ id: "s1", orderIndex: 0, kind: "SLIDE", slideImageId: slide.id, slideImage: slide, voiceId: "v1" })];
+    expect(evaluateProject(scenes, noDefaultAvatar, avatars, "AVATAR_III").canGenerate).toBe(true);
+    expect(evaluateProject(scenes, noDefaultAvatar, avatars, "AVATAR_III", overlay).canGenerate).toBe(false);
+  });
+
+  it("marks a video out of date when avatar on slides is changed, but not existing projects", () => {
+    const base = { ...defaults, aspectRatio: "16:9", resolution: null, engine: "AVATAR_III", captionsEnabled: false };
+    const scenes = [scene({ id: "s1", orderIndex: 0 })];
+    const before = projectContentHash(base, scenes);
+    expect(projectContentHash({ ...base, avatarOverlay: false, avatarOverlayPosition: "TOP_LEFT", avatarOverlaySize: "LARGE" }, scenes)).toBe(before);
+    const on = projectContentHash({ ...base, avatarOverlay: true, avatarOverlayPosition: "BOTTOM_RIGHT", avatarOverlaySize: "MEDIUM" }, scenes);
+    expect(on).not.toBe(before);
+    expect(projectContentHash({ ...base, avatarOverlay: true, avatarOverlayPosition: "TOP_LEFT", avatarOverlaySize: "MEDIUM" }, scenes)).not.toBe(on);
+  });
+
+  it("counts a slide's own avatar placement only while avatar on slides is on", () => {
+    const base = { ...defaults, aspectRatio: "16:9", resolution: null, engine: "AVATAR_III", captionsEnabled: false };
+    const slides = [scene({ id: "s1", orderIndex: 0, kind: "SLIDE", slideImageId: slide.id, slideImage: slide })];
+    const moved = [{ ...slides[0], avatarPosition: "CENTER_LEFT" as const }];
+    const hidden = [{ ...slides[0], avatarDisplay: "HIDDEN" as const }];
+    expect(projectContentHash(base, moved)).toBe(projectContentHash(base, slides));
+    const on = { ...base, avatarOverlay: true, avatarOverlayPosition: "BOTTOM_RIGHT", avatarOverlaySize: "MEDIUM" };
+    expect(projectContentHash(on, moved)).not.toBe(projectContentHash(on, slides));
+    expect(projectContentHash(on, hidden)).not.toBe(projectContentHash(on, slides));
+  });
+});
+
+describe("scene avatar placement in the scene API", () => {
+  it("takes the editor's own uppercase values, and null to go back to the project setting", () => {
+    expect(updateSceneSchema.safeParse({ expectedVersion: 1, avatarDisplay: "HIDDEN", avatarPosition: "CENTER_LEFT", avatarSize: "SMALL" }).success).toBe(true);
+    expect(updateSceneSchema.safeParse({ expectedVersion: 1, avatarPosition: null, avatarSize: null }).success).toBe(true);
+    expect(updateSceneSchema.safeParse({ expectedVersion: 1, avatarPosition: "MIDDLE" }).success).toBe(false);
+    expect(updateSceneSchema.safeParse({ expectedVersion: 1, avatarDisplay: "bubble" }).success).toBe(false);
+  });
+
+  it("takes the project's position and size in lowercase, like the watermark position", () => {
+    expect(updateProjectSchema.safeParse({ expectedVersion: 1, avatarOverlay: true, avatarOverlayPosition: "center", avatarOverlaySize: "large" }).success).toBe(true);
+    expect(updateProjectSchema.safeParse({ expectedVersion: 1, avatarOverlayPosition: "CENTER" }).success).toBe(false);
   });
 });

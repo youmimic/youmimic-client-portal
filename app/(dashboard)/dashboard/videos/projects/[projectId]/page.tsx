@@ -5,6 +5,7 @@ import { getProjectView, listAvatarOptions, listPublicAvatarOptions, ProjectErro
 import { refreshIfInProgress } from "@/lib/heygen/generate-video";
 import { backgroundsEnabledFor, withBackgroundAccess } from "@/lib/backgrounds/access";
 import { pixabayConfigured } from "@/lib/backgrounds/pixabay";
+import { avatarOverlayEnabledFor } from "@/lib/projects/overlay/access";
 
 export const metadata = {
   title: "Video project | YouMimic Portal",
@@ -53,6 +54,7 @@ export default async function VideoProjectPage({ params }: { params: Promise<{ p
       canViewCost={!!session.user.adminRole && !session.user.clientModeEnabled}
       userId={session.user.id}
       stockBackgrounds={pixabayConfigured()}
+      avatarOverlayAvailable={await avatarOverlayEnabledFor(session.user.id)}
     />
   );
 }

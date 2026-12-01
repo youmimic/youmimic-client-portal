@@ -79,6 +79,7 @@ export function ProjectWorkspace({
   canViewCost,
   userId,
   stockBackgrounds = false,
+  avatarOverlayAvailable = false,
 }: {
   initial: ProjectView;
   avatars: AvatarOption[];
@@ -88,6 +89,8 @@ export function ProjectWorkspace({
   userId: string;
   // Whether the free stock background library (Pixabay) is configured.
   stockBackgrounds?: boolean;
+  // Whether this user may use avatar on slides (launch switch).
+  avatarOverlayAvailable?: boolean;
 }) {
   const router = useRouter();
   const [project, setProject] = useState<ProjectView>(initial);
@@ -117,6 +120,10 @@ export function ProjectWorkspace({
 
   const engineLower = project.engine.toLowerCase() as HeyGenEngine;
   const watermarkPositionLower = project.watermarkPosition.toLowerCase() as WatermarkPosition;
+  // Avatar on slides counts only while it's available to this user; the
+  // server renders the project the usual way otherwise.
+  const overlayOn = project.avatarOverlay && avatarOverlayAvailable;
+  const slideOverlay = overlayOn ? { position: project.avatarOverlayPosition, size: project.avatarOverlaySize } : null;
   const generating = project.status === "GENERATING";
   const locked = generating;
 
@@ -132,8 +139,11 @@ export function ProjectWorkspace({
   const activeScene: SceneData | undefined = project.scenes[activeIndex];
 
   const readiness = useMemo(
-    () => evaluateProject(project.scenes, project.defaults, avatars, project.engine as VideoEngineValue),
-    [project.scenes, project.defaults, project.engine, avatars],
+    () =>
+      evaluateProject(project.scenes, project.defaults, avatars, project.engine as VideoEngineValue, {
+        avatarOverlay: overlayOn,
+      }),
+    [project.scenes, project.defaults, project.engine, overlayOn, avatars],
   );
 
   // Scenes ticked in the sidebar for bulk avatar/look/voice changes.
@@ -347,6 +357,10 @@ export function ProjectWorkspace({
       if (patch.captionsEnabled !== undefined) next.captionsEnabled = patch.captionsEnabled;
       if (patch.watermarkUrl !== undefined) next.watermarkUrl = patch.watermarkUrl;
       if (patch.watermarkPosition !== undefined) next.watermarkPosition = patch.watermarkPosition.toUpperCase() as ProjectView["watermarkPosition"];
+      if (patch.avatarOverlay !== undefined) next.avatarOverlay = patch.avatarOverlay;
+      if (patch.avatarOverlayPosition !== undefined)
+        next.avatarOverlayPosition = patch.avatarOverlayPosition.toUpperCase() as ProjectView["avatarOverlayPosition"];
+      if (patch.avatarOverlaySize !== undefined) next.avatarOverlaySize = patch.avatarOverlaySize.toUpperCase() as ProjectView["avatarOverlaySize"];
       next.defaults = {
         ...p.defaults,
         defaultVoiceId: patch.defaultVoiceId !== undefined ? patch.defaultVoiceId : p.defaults.defaultVoiceId,
@@ -1115,6 +1129,7 @@ export function ProjectWorkspace({
                   disabled={locked}
                   showIssues={showIssues}
                   aspectRatio={project.aspectRatio}
+                  slideOverlay={slideOverlay}
                   selection={
                     selectedSceneIds.size > 0
                       ? { count: selectedSceneIds.size, includesThisScene: selectedSceneIds.has(activeScene.id) }
@@ -1146,6 +1161,7 @@ export function ProjectWorkspace({
                 canViewCost={canViewCost}
                 watermarkUrl={project.watermarkUrl}
                 captionsEnabled={project.captionsEnabled}
+                captionsUnavailable={overlayOn}
                 onJumpToSetting={jumpToSetting}
                 title={project.title}
                 aspectRatio={project.aspectRatio}
@@ -1163,6 +1179,11 @@ export function ProjectWorkspace({
                 captionsEnabled={project.captionsEnabled}
                 watermarkUrl={project.watermarkUrl}
                 watermarkPosition={watermarkPositionLower}
+                avatarOverlay={
+                  avatarOverlayAvailable || project.avatarOverlay
+                    ? { enabled: project.avatarOverlay, position: project.avatarOverlayPosition, size: project.avatarOverlaySize }
+                    : null
+                }
                 disabled={locked}
                 onProjectChange={editProject}
                 canViewCost={canViewCost}

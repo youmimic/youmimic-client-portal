@@ -15,6 +15,9 @@ export function projectContentHash(
     captionsEnabled: boolean;
     watermarkUrl?: string | null;
     watermarkPosition?: string | null;
+    avatarOverlay?: boolean;
+    avatarOverlayPosition?: string | null;
+    avatarOverlaySize?: string | null;
   },
   scenes: SceneData[],
 ): string {
@@ -29,6 +32,11 @@ export function projectContentHash(
     // flipping it back and forth with no watermark would mark the video
     // outdated for a setting that has no visible effect.
     watermarkPosition: project.watermarkUrl ? (project.watermarkPosition ?? null) : null,
+    // Avatar on slides: undefined (dropped from the JSON) while off, so
+    // existing projects keep the same hash.
+    avatarOverlay: project.avatarOverlay
+      ? { position: project.avatarOverlayPosition ?? null, size: project.avatarOverlaySize ?? null }
+      : undefined,
     scenes: ordered.map((scene) => {
       const r = resolveScene(scene, project);
       return {
@@ -49,6 +57,11 @@ export function projectContentHash(
         // an avatar scene, so existing projects keep their hash.
         backgroundMediaId: scene.kind === "AVATAR" && scene.backgroundMediaId ? scene.backgroundMediaId : undefined,
         backgroundAdjust: scene.kind === "AVATAR" && scene.backgroundMediaId && scene.backgroundAdjust ? scene.backgroundAdjust : undefined,
+        // A slide's own avatar placement, only while avatar on slides is on.
+        slideAvatar:
+          project.avatarOverlay && scene.kind === "SLIDE"
+            ? { display: scene.avatarDisplay ?? "BUBBLE", position: scene.avatarPosition ?? null, size: scene.avatarSize ?? null }
+            : undefined,
       };
     }),
   };
