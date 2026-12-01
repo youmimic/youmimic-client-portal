@@ -165,7 +165,9 @@ describe("generateProject", () => {
   it("releases the reservation and records a failed render when the provider rejects the job", async () => {
     heygen.createHeyGenStudioVideo.mockRejectedValue(new HeyGenApiError("Avatar not found", "invalid_parameter", 400));
     const result = await generateProject("u1", "p1", 3);
-    expect(result).toMatchObject({ ok: false, code: "HEYGEN_ERROR", error: "Avatar not found" });
+    // People get a plain message; the provider's own text is kept on the
+    // video row for admins (asserted below).
+    expect(result).toMatchObject({ ok: false, code: "HEYGEN_ERROR", error: expect.stringMatching(/^We couldn't make this video/) });
     expect(ledger.releaseReservation).toHaveBeenCalledWith("led1");
     // The PENDING row created before the (now-rejected) provider call gets
     // updated to FAILED, rather than a second row being created.

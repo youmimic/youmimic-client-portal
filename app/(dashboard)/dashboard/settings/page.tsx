@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { displayIdentity } from "@/lib/presentation";
 import { CheckCircle2, ShieldAlert, Users } from "lucide-react";
 import { SessionProvider } from "next-auth/react";
 import { auth } from "@/auth";
@@ -168,7 +169,8 @@ export default async function SettingsPage() {
 
   return (
     <div className="space-y-4">
-      <AccountCard user={user} />
+      {/* Presenting: a demo name and email instead of the admin's own. */}
+      <AccountCard user={{ ...user, ...displayIdentity({ ...user, adminRole: session.user.adminRole }) } as typeof user} />
       <AccessCard user={user} />
       {session.user.adminRole && (
         <SessionProvider>

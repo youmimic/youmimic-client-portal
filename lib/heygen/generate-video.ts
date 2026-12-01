@@ -1,4 +1,5 @@
 import prisma from "@/lib/prisma";
+import { friendlyVideoError } from "@/lib/video-errors";
 import {
   getHeyGenVideoStatus,
   createHeyGenVideo,
@@ -127,7 +128,8 @@ export async function generateAvatarVideo(
       voiceId = await defaultVoiceForLook(heygenLookId);
     } catch (err) {
       const message = err instanceof HeyGenApiError ? err.message : "Unknown error";
-      return { ok: false, code: "HEYGEN_ERROR", error: `Couldn't look up this avatar: ${message}` };
+      console.error("Avatar look-up failed:", message);
+      return { ok: false, code: "HEYGEN_ERROR", error: friendlyVideoError(message) };
     }
   }
 
@@ -264,7 +266,8 @@ export async function generateAvatarVideo(
       await markLookBackgroundUnsupported(resolvedLookId);
       return { ok: false, code: "BACKGROUND_NOT_SUPPORTED", error: BACKGROUND_REJECTED_MESSAGE };
     }
-    return { ok: false, code: "HEYGEN_ERROR", error: message };
+    // The provider's own text stays on the video row for admins; people get a plain message.
+    return { ok: false, code: "HEYGEN_ERROR", error: friendlyVideoError(message) };
   }
 }
 
@@ -368,7 +371,10 @@ export async function refreshGeneratedVideoStatus(generatedVideoId: string, user
     engine: row.engine,
     resolution: row.resolution,
   });
-  if (!result.ok) return { ok: false, code: "HEYGEN_ERROR", error: result.error };
+  if (!result.ok) {
+    console.error("Video status check failed:", result.error);
+    return { ok: false, code: "HEYGEN_ERROR", error: "Couldn't reach the video service just now. We'll keep trying." };
+  }
   return { ok: true, status: result.status, videoUrl: result.videoUrl };
 }
 
@@ -578,6 +584,7 @@ export async function refreshVideoUrl(generatedVideoId: string, userId: string):
     return { ok: true, videoUrl: updated.videoUrl, thumbnailUrl: updated.thumbnailUrl };
   } catch (err) {
     const message = err instanceof HeyGenApiError ? err.message : "Unknown error";
-    return { ok: false, code: "HEYGEN_ERROR", error: message };
+    console.error("Video link refresh failed:", message);
+    return { ok: false, code: "HEYGEN_ERROR", error: "Couldn't reach the video service just now. Please try again in a moment." };
   }
 }

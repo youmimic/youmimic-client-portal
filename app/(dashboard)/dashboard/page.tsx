@@ -25,7 +25,7 @@ import { VideoCard, type LibraryVideo } from "@/components/dashboard/video/video
 import { listAvatarOptions, listProjects } from "@/lib/projects/service";
 import { refreshIfInProgress } from "@/lib/heygen/generate-video";
 import { formatShortDate } from "@/lib/format";
-import { videoTitle } from "@/lib/video-display";
+import { expectedRenderSeconds, videoTitle, type VideoEngineValue } from "@/lib/video-display";
 import { cn } from "@/lib/utils";
 
 export const metadata = {
@@ -52,6 +52,7 @@ const RECENT_VIDEO_SELECT = {
   estimatedCostCents: true,
   aspectRatio: true,
   projectId: true,
+  resolution: true,
   avatar: { select: { name: true } },
 } as const;
 
@@ -129,6 +130,7 @@ export default async function DashboardPage({
     errorMessage: v.errorMessage,
     avatarName: v.avatar?.name ?? null,
     projectId: v.projectId,
+    expectedRenderSeconds: expectedRenderSeconds(v.script, v.engine as VideoEngineValue, v.resolution),
   }));
 
   const isNew = videoCount === 0 && openProjects.length === 0;

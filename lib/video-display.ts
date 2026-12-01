@@ -85,6 +85,35 @@ export function estimateGeneration(
   };
 }
 
+// How long a render usually takes, fitted on real production renders
+// (2026-11-30, 54 Avatar III videos): about 135 s of start-up plus 1.76 s per
+// second of video. Slower engines and 4K are scaled up (little data yet).
+// Only used for the *estimated* progress bar: the provider reports no
+// progress of its own (just pending/processing/completed/failed), and real
+// times vary a lot (1 to 9 minutes for short videos).
+const RENDER_BASE_SECONDS = 135;
+const RENDER_SECONDS_PER_VIDEO_SECOND = 1.76;
+const ENGINE_RENDER_FACTOR: Record<VideoEngineValue, number> = { AVATAR_III: 1, AVATAR_IV: 3, AVATAR_V: 1.5 };
+
+export function expectedRenderSeconds(script: string, engine: VideoEngineValue, resolution?: string | null): number {
+  const videoSeconds = estimateDurationSeconds(script);
+  const base = RENDER_BASE_SECONDS + RENDER_SECONDS_PER_VIDEO_SECOND * videoSeconds;
+  return Math.round(base * (ENGINE_RENDER_FACTOR[engine] ?? 1) * (resolution === "4k" ? 1.5 : 1));
+}
+
+// Estimated progress for a render: fast at first, about 75% at the expected
+// time, then creeping towards 95% and never past it until the video is
+// actually done (the card then shows the finished video instead).
+const PROGRESS_CAP = 95;
+const PROGRESS_AT_EXPECTED = 75;
+const PROGRESS_RATE = Math.log(PROGRESS_CAP / (PROGRESS_CAP - PROGRESS_AT_EXPECTED));
+
+export function estimatedProgressPercent(elapsedSeconds: number, expectedSeconds: number): number {
+  if (expectedSeconds <= 0) return 3;
+  const p = PROGRESS_CAP * (1 - Math.exp((-PROGRESS_RATE * Math.max(0, elapsedSeconds)) / expectedSeconds));
+  return Math.max(3, Math.min(PROGRESS_CAP, Math.floor(p)));
+}
+
 export type VoiceShortcut = { voiceId: string; label: string };
 
 // Lets a narration voice be picked by "which avatar sounds like this" rather
