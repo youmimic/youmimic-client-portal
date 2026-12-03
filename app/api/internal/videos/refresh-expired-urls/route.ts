@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { refreshExpiringVideoUrls, sweepStuckGenerations } from "@/lib/heygen/generate-video";
 import { removeSlideImagesAfterRender } from "@/lib/slides/images";
 import { removeUnusedBackgroundMedia } from "@/lib/backgrounds/media";
+import { removeOldCrops } from "@/lib/video-crop-server";
 
 // Cron-triggered (see vercel.json). Video-maintenance tasks bundled in one
 // handler, same cron-budget reasoning as the billing cron
@@ -52,5 +53,10 @@ async function runVideoMaintenance(req: Request) {
     console.error("Unused background clean-up failed:", err);
     return { error: "failed" as const };
   });
-  return NextResponse.json({ urlRefresh, stuckSweep, slideCleanup, backgroundCleanup });
+  // Task 5: "Crop and download" copies are kept for a day only.
+  const cropCleanup = await removeOldCrops().catch((err) => {
+    console.error("Cropped video clean-up failed:", err);
+    return { error: "failed" as const };
+  });
+  return NextResponse.json({ urlRefresh, stuckSweep, slideCleanup, backgroundCleanup, cropCleanup });
 }

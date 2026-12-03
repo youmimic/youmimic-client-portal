@@ -13,6 +13,7 @@ const work = vi.hoisted(() => ({
   processBookingReminders: vi.fn(async () => ({ sent: 0 })),
   processCutoutQueue: vi.fn(async () => ({ started: 0 })),
   processOverlayRenders: vi.fn(async () => ({ checked: 0 })),
+  removeOldCrops: vi.fn(async () => ({ deleted: 0 })),
 }));
 vi.mock("@/lib/heygen/generate-video", () => ({
   refreshExpiringVideoUrls: work.refreshExpiringVideoUrls,
@@ -23,6 +24,7 @@ vi.mock("@/lib/backgrounds/media", () => ({ removeUnusedBackgroundMedia: work.re
 vi.mock("@/lib/checkout/process-draft-lifecycle", () => ({ processCheckoutDraftLifecycle: work.processCheckoutDraftLifecycle }));
 vi.mock("@/lib/backgrounds/cutouts", () => ({ processCutoutQueue: work.processCutoutQueue }));
 vi.mock("@/lib/projects/overlay/render", () => ({ processOverlayRenders: work.processOverlayRenders }));
+vi.mock("@/lib/video-crop-server", () => ({ removeOldCrops: work.removeOldCrops }));
 vi.mock("@/lib/bookings/process-reminders", () => ({ processBookingReminders: work.processBookingReminders }));
 vi.mock("@/lib/stripe/avatar-billing", () => ({ provisionAvatarStorageSubscription: vi.fn(), retryLegacyAvatarSubscription: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ default: { subscription: { findMany: vi.fn(async () => []) }, enterprise: { findUnique: vi.fn() } } }));

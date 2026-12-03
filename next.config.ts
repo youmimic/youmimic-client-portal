@@ -101,6 +101,8 @@ const nextConfig: NextConfig = {
     // from the per-minute cron or straight after a clip's webhook.
     "/api/internal/videos/overlay": ["./node_modules/ffmpeg-static/ffmpeg", "./node_modules/ffmpeg-static/package.json"],
     "/api/webhooks/heygen": ["./node_modules/ffmpeg-static/ffmpeg", "./node_modules/ffmpeg-static/package.json"],
+    // "Crop and download" reads the video's size and length (lib/video-crop-server.ts).
+    "/api/dashboard/videos/[id]/crop": ["./node_modules/ffmpeg-static/ffmpeg", "./node_modules/ffmpeg-static/package.json"],
   },
   images: {
     // Off by default in Next.js since an SVG can embed a <script>; the
