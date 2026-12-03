@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 
 // "Crop and download video": choose a shape, zoom in and drag the frame to
 // the part you want to keep, then download a cropped copy. The frame drawn
-// here uses the same maths as the render (lib/video-crop.ts), so the copy
+// here uses the same maths as the ffmpeg crop (lib/video-crop.ts), so the copy
 // matches the preview. The original video is never changed.
 
 const SHAPE_OPTIONS: { value: CropShape; label: string }[] = [

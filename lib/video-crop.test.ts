@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bottomCenterY, buildCropComposition, cropFileName, cropRect, outputAspectFor } from "@/lib/video-crop";
+import { bottomCenterY, cropFileName, cropFilter, cropRect, outputAspectFor } from "@/lib/video-crop";
 
 const settings = (over: Partial<Parameters<typeof cropRect>[2]> = {}) => ({ shape: "same" as const, zoom: 1, centerX: 0.5, centerY: 0.5, ...over });
 
@@ -49,36 +49,45 @@ describe("bottomCenterY ('keep the bottom')", () => {
   });
 });
 
-describe("buildCropComposition", () => {
-  it("matches the Rachel fix: 7% zoom, centred, trims the strip under her (as in the 2026-12-03 render)", () => {
-    const { html } = buildCropComposition({ sourceWidth: 1920, sourceHeight: 1080, settings: settings({ zoom: 1.07 }), durationSeconds: 8, file: "assets/source.mp4" });
-    // The same numbers as the test render: 2054 x 1156 at -67, -38 (38 px trimmed off the bottom).
-    expect(html).toContain("#source { position: absolute; left: -67px; top: -38px; width: 2054px; height: 1156px; object-fit: fill; }");
+describe("cropFilter", () => {
+  it("matches the Rachel fix: 7% zoom, centred, trims the strip under her and resizes back to 1080p", () => {
+    // The kept part is 1794 x 1010 starting 62 px in and 36 px down; HeyGen's
+    // strip (the bottom ~35 px) falls outside it.
+    expect(cropFilter(1920, 1080, settings({ zoom: 1.07 }))).toEqual({
+      filter: "crop=1794:1010:62:36,scale=1920:1080:flags=lanczos,setsar=1",
+      aspect: "16:9",
+      width: 1920,
+      height: 1080,
+    });
   });
 
   it("keeping the bottom lines the frame up with the video's bottom edge", () => {
     const s = settings({ zoom: 1.07 });
-    const { html, aspect } = buildCropComposition({
-      sourceWidth: 1920,
-      sourceHeight: 1080,
-      settings: { ...s, centerY: bottomCenterY(1920, 1080, s) },
-      durationSeconds: 8.04,
-      file: "assets/source.mp4",
-    });
-    expect(aspect).toBe("16:9");
-    expect(html).toContain('data-composition-id="main" data-start="0" data-duration="8.04" data-width="1920" data-height="1080"');
-    // 7% bigger, centred across, bottom edges lined up: 2054 x 1156, 67 px off each side, 76 px off the top.
-    expect(html).toContain("#source { position: absolute; left: -67px; top: -76px; width: 2054px; height: 1156px; object-fit: fill; }");
-    expect(html).toContain('<video id="source" src="assets/source.mp4" data-start="0" data-duration="8.04" data-track-index="0" data-has-audio="true"');
-    expect(html).toContain("window.__timelines.main = timeline;");
+    const { filter } = cropFilter(1920, 1080, { ...s, centerY: bottomCenterY(1920, 1080, s) });
+    const [w, h, x, y] = filter.slice(5, filter.indexOf(",")).split(":").map(Number);
+    expect([w, h, x]).toEqual([1794, 1010, 62]);
+    expect(y + h).toBe(1080);
   });
 
-  it("makes a vertical 1080 x 1920 copy of a landscape video", () => {
-    const { html, aspect } = buildCropComposition({ sourceWidth: 1920, sourceHeight: 1080, settings: settings({ shape: "9:16" }), durationSeconds: 5, file: "a.mp4" });
-    expect(aspect).toBe("9:16");
-    expect(html).toContain('data-width="1080" data-height="1920"');
-    // Full height of the video fills 1920 px, so it's scaled by 1920 / 1080.
-    expect(html).toContain("width: 3413px; height: 1920px;");
+  it("makes a vertical 1080 x 1920 copy of a landscape video from its full height", () => {
+    expect(cropFilter(1920, 1080, settings({ shape: "9:16" }))).toMatchObject({
+      filter: "crop=608:1080:656:0,scale=1080:1920:flags=lanczos,setsar=1",
+      aspect: "9:16",
+    });
+  });
+
+  it("always uses even sizes and positions that stay inside the video, even for odd sizes", () => {
+    for (const [w, h] of [[1281, 721], [1920, 1080], [1080, 1350]] as const) {
+      for (const z of [1, 1.13, 1.5]) {
+        for (const [cx, cy] of [[0, 0], [0.5, 0.5], [1, 1]] as const) {
+          const { filter } = cropFilter(w, h, settings({ zoom: z, centerX: cx, centerY: cy }));
+          const [cw, ch, x, y] = filter.slice(5, filter.indexOf(",")).split(":").map(Number);
+          for (const n of [cw, ch, x, y]) expect(n % 2).toBe(0);
+          expect(x + cw).toBeLessThanOrEqual(w);
+          expect(y + ch).toBeLessThanOrEqual(h);
+        }
+      }
+    }
   });
 });
 
