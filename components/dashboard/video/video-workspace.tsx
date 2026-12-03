@@ -199,6 +199,7 @@ export function VideoWorkspace({
   canViewCost,
   userId,
   stockBackgrounds = false,
+  standaloneLook = null,
 }: {
   avatarId: string;
   avatarName: string;
@@ -220,6 +221,10 @@ export function VideoWorkspace({
   userId?: string;
   // Whether the free stock background library (Pixabay) is configured.
   stockBackgrounds?: boolean;
+  // For an avatar without looks of its own (an admin's "Test avatar" copy,
+  // or an old manual link): the background support and cut-out of the HeyGen
+  // look it points at, so backgrounds can be tried there too.
+  standaloneLook?: { backgroundRemoval: string; cutoutUrl: string | null } | null;
 }) {
   const router = useRouter();
   const firstReadyLookId = looks.find((l) => l.status === "ready")?.id ?? null;
@@ -328,7 +333,8 @@ export function VideoWorkspace({
 
   const scriptError = touched && !script.trim() ? "Write a script so your avatar has something to say." : null;
   const lookError = looks.length > 0 && !lookId ? "Pick a ready look to continue." : null;
-  const backgroundSupported = looks.find((l) => l.id === lookId)?.backgroundRemoval === "SUPPORTED";
+  const activeLook = looks.length > 0 ? looks.find((l) => l.id === lookId) : standaloneLook;
+  const backgroundSupported = activeLook?.backgroundRemoval === "SUPPORTED";
   // A background chosen for one look stays set if the look changes; the
   // picker then explains, and generating waits until it is cleared.
   const backgroundBlocked = !!background && !backgroundSupported;
@@ -561,7 +567,7 @@ export function VideoWorkspace({
                 }}
                 adjust={backgroundAdjust}
                 onAdjustChange={setBackgroundAdjust}
-                cutoutUrl={looks.find((l) => l.id === lookId)?.cutoutUrl ?? null}
+                cutoutUrl={activeLook?.cutoutUrl ?? null}
                 stockBackgrounds={stockBackgrounds}
               />
             )}

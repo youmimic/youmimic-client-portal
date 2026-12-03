@@ -96,6 +96,22 @@ export function isBackgroundRemovalRejection(message: string): boolean {
   return /does not support background removal|trained with matting/i.test(message);
 }
 
+// The look record for a HeyGen look, whoever's avatar it sits on. Used by
+// avatars that point straight at a HeyGen look without look records of their
+// own: the admin "Test avatar" copies ("[Test] Name", lib/heygen/sync.ts
+// getOrCreateTestAvatarLink) and old manual links. Whether a look can be cut
+// out is a property of the HeyGen look itself, so they use its setting and
+// cut-out preview.
+export async function lookRecordForHeyGenLook(
+  heygenLookId: string | null,
+): Promise<{ id: string; backgroundRemoval: "UNKNOWN" | "SUPPORTED" | "UNSUPPORTED"; cutoutUrl: string | null } | null> {
+  if (!heygenLookId) return null;
+  return prisma.avatarLook.findUnique({
+    where: { heygenLookId },
+    select: { id: true, backgroundRemoval: true, cutoutUrl: true },
+  });
+}
+
 export async function markLookBackgroundUnsupported(avatarLookId: string): Promise<void> {
   await prisma.avatarLook
     .update({ where: { id: avatarLookId }, data: { backgroundRemoval: "UNSUPPORTED" } })

@@ -13,6 +13,7 @@ const createHeyGenStudioVideo = vi.fn();
 const findFirstBackgroundMedia = vi.fn();
 const updateAvatarLook = vi.fn();
 const findFirstAvatarLook = vi.fn(async () => null);
+const findUniqueAvatarLook = vi.fn();
 const reconcileCredits = vi.fn();
 const releaseReservationForVideo = vi.fn();
 const reserveCreditsForGeneration = vi.fn();
@@ -36,6 +37,7 @@ vi.mock("@/lib/prisma", () => ({
     avatarLook: {
       update: (...args: unknown[]) => updateAvatarLook(...args),
       findFirst: () => findFirstAvatarLook(),
+      findUnique: (...args: unknown[]) => findUniqueAvatarLook(...args),
     },
     usageLedgerEntry: {
       update: (...args: unknown[]) => updateUsageLedgerEntry(...args),
@@ -354,5 +356,46 @@ describe("generateAvatarVideo with a custom background", () => {
     expect(result).toMatchObject({ ok: false, code: "BACKGROUND_NOT_SUPPORTED" });
     expect(releaseReservation).toHaveBeenCalledWith("ledger-1");
     expect(updateAvatarLook).toHaveBeenCalledWith({ where: { id: "look-l03" }, data: { backgroundRemoval: "UNSUPPORTED" } });
+  });
+
+  describe("an admin's \"Test avatar\" copy (no looks of its own)", () => {
+    const TEST_COPY = { id: "av-test", heygenAvatarId: "hg-look-l03", status: "ready", isPublic: false, looks: [] };
+
+    beforeEach(() => {
+      findFirstAvatar.mockResolvedValue(TEST_COPY);
+      findUniqueAvatarLook.mockReset();
+    });
+
+    it("can use a background when the HeyGen look it points at supports one", async () => {
+      findUniqueAvatarLook.mockResolvedValue({ id: "look-l03", backgroundRemoval: "SUPPORTED", cutoutUrl: null });
+      const result = await generateAvatarVideo("admin1", "av-test", "Hello", undefined, "avatar_iii", { backgroundMediaId: "bg-1" });
+
+      expect(result).toEqual({ ok: true, generatedVideoId: "gv-1" });
+      expect(findUniqueAvatarLook).toHaveBeenCalledWith(expect.objectContaining({ where: { heygenLookId: "hg-look-l03" } }));
+      expect(createHeyGenStudioVideo.mock.calls[0][0].scenes[0]).toMatchObject({ avatarId: "hg-look-l03", background: { kind: "video", url: CLIP.url } });
+      // The video isn't linked to the client's look, only checked against it.
+      expect(createGeneratedVideo.mock.calls[0][0].data.avatarLookId).toBeNull();
+    });
+
+    it("is refused when the look isn't marked supported, or has no record", async () => {
+      findUniqueAvatarLook.mockResolvedValueOnce({ id: "look-l03", backgroundRemoval: "UNKNOWN", cutoutUrl: null }).mockResolvedValueOnce(null);
+      expect(await generateAvatarVideo("admin1", "av-test", "Hello", undefined, "avatar_iii", { backgroundMediaId: "bg-1" })).toMatchObject({ ok: false, code: "BACKGROUND_NOT_SUPPORTED" });
+      expect(await generateAvatarVideo("admin1", "av-test", "Hello", undefined, "avatar_iii", { backgroundMediaId: "bg-1" })).toMatchObject({ ok: false, code: "BACKGROUND_NOT_SUPPORTED" });
+      expect(reserveCreditsForGeneration).not.toHaveBeenCalled();
+    });
+
+    it("doesn't look anything up when no background is chosen", async () => {
+      createHeyGenVideo.mockResolvedValue({ video_id: "provider-1" });
+      await generateAvatarVideo("admin1", "av-test", "Hello", undefined);
+      expect(findUniqueAvatarLook).not.toHaveBeenCalled();
+    });
+
+    it("marks the client's look unsupported if the provider refuses the cut-out", async () => {
+      findUniqueAvatarLook.mockResolvedValue({ id: "look-l03", backgroundRemoval: "SUPPORTED", cutoutUrl: null });
+      const { HeyGenApiError } = await import("@/lib/heygen");
+      createHeyGenStudioVideo.mockRejectedValue(new HeyGenApiError("This video avatar does not support background removal."));
+      expect(await generateAvatarVideo("admin1", "av-test", "Hello", undefined, "avatar_iii", { backgroundMediaId: "bg-1" })).toMatchObject({ code: "BACKGROUND_NOT_SUPPORTED" });
+      expect(updateAvatarLook).toHaveBeenCalledWith({ where: { id: "look-l03" }, data: { backgroundRemoval: "UNSUPPORTED" } });
+    });
   });
 });
