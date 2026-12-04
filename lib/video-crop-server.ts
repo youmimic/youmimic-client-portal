@@ -37,7 +37,37 @@ const ENCODE_TIMEOUT_MS = 9 * 60 * 1000;
 const KEEP_MS = 24 * 60 * 60 * 1000;
 export const CROP_PREFIX = "crops/";
 
-export type CropResult = { downloadUrl: string; url: string; fileName: string };
+// One cropped copy, as listed in the dialog. Stored as
+//   crops/<user>/<video>/<id>/<name>.mp4  and  .../<id>/thumb.jpg
+// where <id> is "<random>-<shape>-<zoom %>" (e.g. "a1b2c3d4-9x16-120"), so a
+// listing can label each copy without reading anything else.
+export type CropItem = {
+  id: string;
+  url: string;
+  downloadUrl: string;
+  thumbnailUrl: string | null;
+  fileName: string;
+  shape: CropSettings["shape"];
+  zoom: number;
+  createdAt: string;
+  expiresAt: string;
+};
+
+const SHAPE_CODE: Record<CropSettings["shape"], string> = { same: "same", "16:9": "16x9", "9:16": "9x16", "1:1": "1x1", "4:5": "4x5" };
+const CROP_ID = /^[0-9a-f]{8}-(same|16x9|9x16|1x1|4x5)-(\d{3})$/;
+
+function cropIdFor(settings: CropSettings): string {
+  return `${randomUUID().replace(/-/g, "").slice(0, 8)}-${SHAPE_CODE[settings.shape]}-${String(Math.round(settings.zoom * 100)).padStart(3, "0")}`;
+}
+
+function parseCropId(id: string): { shape: CropSettings["shape"]; zoom: number } | null {
+  const m = id.match(CROP_ID);
+  if (!m) return null;
+  const shape = (Object.keys(SHAPE_CODE) as CropSettings["shape"][]).find((k) => SHAPE_CODE[k] === m[1]);
+  return shape ? { shape, zoom: Number(m[2]) / 100 } : null;
+}
+
+const folderFor = (userId: string, videoId: string) => `${CROP_PREFIX}${userId}/${videoId}/`;
 
 async function probe(file: string): Promise<{ width: number; height: number; duration: number }> {
   const { stderr } = await runFfmpeg(["-hide_banner", "-i", file]);
@@ -53,7 +83,7 @@ export async function makeCroppedVideo(params: {
   settings: CropSettings;
   captions: boolean;
   onProgress: (message: string) => void;
-}): Promise<CropResult> {
+}): Promise<CropItem> {
   const { userId, videoId, settings, onProgress } = params;
 
   const video = await prisma.generatedVideo.findFirst({
@@ -109,15 +139,96 @@ export async function makeCroppedVideo(params: {
     onProgress("Almost done...");
     const { size } = await stat(output);
     const fileName = `${cropFileName(video.title)}.mp4`;
-    const stored = await put(`${CROP_PREFIX}${userId}/${randomUUID().slice(0, 8)}/${fileName}`, createReadStream(output), {
+    const id = cropIdFor(settings);
+    const folder = `${folderFor(userId, videoId)}${id}/`;
+    const stored = await put(`${folder}${fileName}`, createReadStream(output), {
       access: "public",
       contentType: "video/mp4",
       multipart: size > 50 * 1024 * 1024,
     });
-    return { downloadUrl: stored.downloadUrl, url: stored.url, fileName };
+    // A small picture for the "recent copies" list. Not worth failing over.
+    let thumbnailUrl: string | null = null;
+    const thumb = path.join(dir, "thumb.jpg");
+    const t = await runFfmpeg(["-hide_banner", "-loglevel", "error", "-y", "-ss", "0.5", "-i", output, "-frames:v", "1", "-vf", "scale=-2:240", "-q:v", "4", thumb]);
+    if (t.code === 0) {
+      thumbnailUrl = (await put(`${folder}thumb.jpg`, createReadStream(thumb), { access: "public", contentType: "image/jpeg" })).url;
+    }
+    const now = Date.now();
+    return {
+      id,
+      url: stored.url,
+      downloadUrl: stored.downloadUrl,
+      thumbnailUrl,
+      fileName,
+      shape: settings.shape,
+      zoom: Math.round(settings.zoom * 100) / 100,
+      createdAt: new Date(now).toISOString(),
+      expiresAt: new Date(now + KEEP_MS).toISOString(),
+    };
   } finally {
     await rm(dir, { recursive: true, force: true }).catch(() => {});
   }
+}
+
+async function assertOwnVideo(userId: string, videoId: string): Promise<void> {
+  const video = await prisma.generatedVideo.findFirst({ where: { id: videoId, userId }, select: { id: true } });
+  if (!video) throw new CropError("We couldn't find that video.", 404);
+}
+
+async function listFolder(prefix: string) {
+  const blobs: { url: string; downloadUrl: string; pathname: string; uploadedAt: Date }[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await list({ prefix, cursor, limit: 1000 });
+    blobs.push(...page.blobs);
+    cursor = page.hasMore ? page.cursor : undefined;
+  } while (cursor);
+  return blobs;
+}
+
+// This video's copies that are still available (made in the last day),
+// newest first. Older ones are hidden even before the daily clean-up runs.
+export async function listCroppedVideos(userId: string, videoId: string, now: Date = new Date()): Promise<CropItem[]> {
+  await assertOwnVideo(userId, videoId);
+  const folder = folderFor(userId, videoId);
+  const byId = new Map<string, { video?: (typeof blobs)[number]; thumb?: (typeof blobs)[number] }>();
+  const blobs = await listFolder(folder);
+  for (const b of blobs) {
+    const [id, name] = b.pathname.slice(folder.length).split("/");
+    if (!id || !name || !parseCropId(id)) continue;
+    const entry = byId.get(id) ?? {};
+    if (name === "thumb.jpg") entry.thumb = b;
+    else if (name.endsWith(".mp4")) entry.video = b;
+    byId.set(id, entry);
+  }
+  const items: CropItem[] = [];
+  for (const [id, { video, thumb }] of byId) {
+    if (!video) continue;
+    const created = new Date(video.uploadedAt).getTime();
+    if (created + KEEP_MS <= now.getTime()) continue;
+    const parsed = parseCropId(id)!;
+    items.push({
+      id,
+      url: video.url,
+      downloadUrl: video.downloadUrl,
+      thumbnailUrl: thumb?.url ?? null,
+      fileName: video.pathname.split("/").pop()!,
+      shape: parsed.shape,
+      zoom: parsed.zoom,
+      createdAt: new Date(created).toISOString(),
+      expiresAt: new Date(created + KEEP_MS).toISOString(),
+    });
+  }
+  return items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+// Deletes one copy (its video and thumbnail) before it would expire.
+export async function deleteCroppedVideo(userId: string, videoId: string, cropId: string): Promise<void> {
+  if (!parseCropId(cropId)) throw new CropError("We couldn't find that copy.", 404);
+  await assertOwnVideo(userId, videoId);
+  const blobs = await listFolder(`${folderFor(userId, videoId)}${cropId}/`);
+  if (blobs.length === 0) throw new CropError("That copy has already gone.", 404);
+  await del(blobs.map((b) => b.url));
 }
 
 // Daily clean-up: cropped copies are only

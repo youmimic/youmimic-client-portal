@@ -2,10 +2,13 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireDashboardSession } from "@/lib/auth/api-guards";
 import { CROP_SHAPES, MAX_ZOOM, MIN_ZOOM } from "@/lib/video-crop";
-import { CropError, makeCroppedVideo } from "@/lib/video-crop-server";
+import { CropError, deleteCroppedVideo, listCroppedVideos, makeCroppedVideo } from "@/lib/video-crop-server";
 
-// "Crop and download video": makes a cropped copy of a finished video (kept
-// for a day) and answers with its download link. Takes up to a few minutes,
+// "Crop and download video":
+//   GET    -> { crops } this video's copies from the last day (newest first)
+//   DELETE -> ?crop=<id> removes one copy early
+//   POST   -> makes a cropped copy of a finished video (kept for a day) and
+//             answers with it. Takes up to a few minutes,
 // so progress is streamed as newline-separated JSON events, ending with
 // { type: "done", downloadUrl, fileName } or { type: "error", message }.
 export const maxDuration = 800;
@@ -63,4 +66,32 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   });
 
   return new Response(stream, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8" } });
+}
+
+export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const guard = await requireDashboardSession({ requireEmailVerified: true });
+  if (!guard.ok) return guard.response;
+  const { id } = await params;
+  try {
+    return NextResponse.json({ crops: await listCroppedVideos(guard.session.user.id, id) });
+  } catch (err) {
+    if (err instanceof CropError) return NextResponse.json({ error: err.message }, { status: err.status });
+    console.error(`Listing cropped copies of ${id} failed:`, err);
+    return NextResponse.json({ error: "We couldn't load your copies." }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const guard = await requireDashboardSession({ requireEmailVerified: true });
+  if (!guard.ok) return guard.response;
+  const { id } = await params;
+  const cropId = new URL(req.url).searchParams.get("crop") ?? "";
+  try {
+    await deleteCroppedVideo(guard.session.user.id, id, cropId);
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    if (err instanceof CropError) return NextResponse.json({ error: err.message }, { status: err.status });
+    console.error(`Deleting cropped copy ${cropId} of ${id} failed:`, err);
+    return NextResponse.json({ error: "We couldn't delete that copy." }, { status: 500 });
+  }
 }

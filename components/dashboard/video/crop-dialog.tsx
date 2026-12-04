@@ -1,10 +1,11 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { AlignVerticalJustifyEnd, Crop, Download, Loader2, Move, TriangleAlert } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { AlignVerticalJustifyEnd, Crop, Download, Loader2, Move, Trash2, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { bottomCenterY, cropRect, MAX_ZOOM, MIN_ZOOM, type CropSettings, type CropShape } from "@/lib/video-crop";
+import type { CropItem } from "@/lib/video-crop-server";
 import { cn } from "@/lib/utils";
 
 // "Crop and download video": choose a shape, zoom in and drag the frame to
@@ -18,6 +19,22 @@ const SHAPE_OPTIONS: { value: CropShape; label: string }[] = [
   { value: "1:1", label: "Square 1:1" },
   { value: "16:9", label: "Landscape 16:9" },
 ];
+
+const SHAPE_LABEL: Record<CropShape, string> = {
+  same: "Same shape",
+  "16:9": "Landscape 16:9",
+  "9:16": "Vertical 9:16",
+  "1:1": "Square 1:1",
+  "4:5": "Portrait 4:5",
+};
+
+// "2 h", "35 min", "less than a minute".
+function span(ms: number): string {
+  const minutes = Math.max(0, Math.round(ms / 60000));
+  if (minutes < 1) return "less than a minute";
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.round(minutes / 60)} h`;
+}
 
 type Phase =
   | { kind: "editing" }
@@ -71,6 +88,51 @@ function CropDialog({
   const [phase, setPhase] = useState<Phase>({ kind: "editing" });
   const boxRef = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
+  // This video's copies from the last day (null while loading).
+  const [copies, setCopies] = useState<CropItem[] | null>(null);
+  const [copiesError, setCopiesError] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  // When the list was loaded, for "made 2 h ago" (render must stay pure).
+  const [listedAt, setListedAt] = useState(0);
+
+  // Loaded when the dialog opens, and again after a new copy is made. State
+  // is set from the promise callbacks only.
+  const fetchCopies = (): Promise<void> =>
+    fetch(`/api/dashboard/videos/${videoId}/crop`)
+      .then(async (res) => {
+        const json = (await res.json().catch(() => ({}))) as { crops?: CropItem[]; error?: string };
+        if (!res.ok) throw new Error(json.error ?? "We couldn't load your copies.");
+        setCopies(json.crops ?? []);
+        setCopiesError(null);
+        setListedAt(Date.now());
+      })
+      .catch((e: unknown) => {
+        setCopies((list) => list ?? []);
+        setCopiesError(e instanceof Error ? e.message : "We couldn't load your copies.");
+      });
+  const loadCopies = useRef(fetchCopies);
+  loadCopies.current = fetchCopies;
+
+  useEffect(() => {
+    void loadCopies.current();
+  }, []);
+
+  async function deleteCopy(item: CropItem) {
+    setDeletingId(item.id);
+    try {
+      const res = await fetch(`/api/dashboard/videos/${videoId}/crop?crop=${encodeURIComponent(item.id)}`, { method: "DELETE" });
+      if (!res.ok && res.status !== 404) {
+        const json = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(json.error ?? "We couldn't delete that copy.");
+      }
+      setCopies((list) => (list ?? []).filter((c) => c.id !== item.id));
+      if (phase.kind === "done" && phase.downloadUrl === item.downloadUrl) setPhase({ kind: "editing" });
+    } catch (e) {
+      setCopiesError(e instanceof Error ? e.message : "We couldn't delete that copy.");
+    } finally {
+      setDeletingId(null);
+    }
+  }
 
   const working = phase.kind === "working";
   const rect = size ? cropRect(size.width, size.height, settings) : null;
@@ -131,6 +193,7 @@ function CropDialog({
           if (event.type === "done" && event.downloadUrl) {
             finished = true;
             setPhase({ kind: "done", downloadUrl: event.downloadUrl, fileName: event.fileName ?? "video-cropped.mp4" });
+            void loadCopies.current();
           }
           if (event.type === "error") {
             finished = true;
@@ -290,6 +353,15 @@ function CropDialog({
           </p>
         )}
 
+        <RecentCopies
+          copies={copies}
+          now={listedAt}
+          error={copiesError}
+          deletingId={deletingId}
+          disabled={working}
+          onDelete={(c) => void deleteCopy(c)}
+        />
+
         <DialogFooter>
           <Button type="button" variant="outline" disabled={working} onClick={onClose}>
             {phase.kind === "done" ? "Close" : "Cancel"}
@@ -310,5 +382,85 @@ function CropDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+// This video's cropped copies from the last day, newest first, each with a
+// thumbnail, what it is, how long it has left, and download/delete.
+function RecentCopies({
+  copies,
+  now,
+  error,
+  deletingId,
+  disabled,
+  onDelete,
+}: {
+  copies: CropItem[] | null;
+  // When the list was loaded.
+  now: number;
+  error: string | null;
+  deletingId: string | null;
+  disabled: boolean;
+  onDelete: (item: CropItem) => void;
+}) {
+  if (copies === null) {
+    return (
+      <p className="flex items-center gap-2 text-xs text-muted-foreground" role="status">
+        <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+        Looking for your recent copies...
+      </p>
+    );
+  }
+  if (copies.length === 0 && !error) return null;
+  return (
+    <section aria-labelledby="crop-recent" className="space-y-2 border-t pt-3">
+      <h3 id="crop-recent" className="text-sm font-medium">
+        Your recent copies
+      </h3>
+      {error && (
+        <p role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      )}
+      <ul className="max-h-52 space-y-2 overflow-y-auto pr-1">
+        {copies.map((c) => (
+          <li key={c.id} className="flex items-center gap-3 rounded-md border p-2">
+            <div className="flex h-14 w-20 shrink-0 items-center justify-center overflow-hidden rounded bg-black">
+              {c.thumbnailUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element -- Vercel Blob URL
+                <img src={c.thumbnailUrl} alt="" className="h-full w-full object-contain" />
+              ) : (
+                <Crop className="h-4 w-4 text-white/60" aria-hidden="true" />
+              )}
+            </div>
+            <div className="min-w-0 flex-1 text-xs">
+              <p className="font-medium">
+                {SHAPE_LABEL[c.shape]} · {Math.round(c.zoom * 100)}%
+              </p>
+              <p className="text-muted-foreground">
+                Made {span(now - new Date(c.createdAt).getTime())} ago · available for {span(new Date(c.expiresAt).getTime() - now)}
+              </p>
+            </div>
+            <Button asChild size="sm" variant="outline">
+              <a href={c.downloadUrl} download={c.fileName} aria-label={`Download the ${SHAPE_LABEL[c.shape].toLowerCase()} copy`}>
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                Download
+              </a>
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="text-muted-foreground hover:text-destructive"
+              disabled={disabled || deletingId === c.id}
+              onClick={() => onDelete(c)}
+              aria-label={`Delete the ${SHAPE_LABEL[c.shape].toLowerCase()} copy`}
+            >
+              {deletingId === c.id ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
