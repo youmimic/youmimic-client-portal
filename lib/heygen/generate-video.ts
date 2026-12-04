@@ -12,7 +12,13 @@ import type { VideoEngine, VideoGenerationStatus } from "@/app/generated/prisma/
 import { estimatedCostCents } from "@/lib/heygen/pricing";
 import { reserveCreditsForGeneration, releaseReservation, reconcileCredits, releaseReservationForVideo } from "@/lib/usage/ledger";
 import { avatarAccessWhere } from "@/lib/avatar-access";
-import { BACKGROUND_REJECTED_MESSAGE, BackgroundMediaError, isBackgroundRemovalRejection, markLookBackgroundUnsupported } from "@/lib/backgrounds/media";
+import {
+  BACKGROUND_REJECTED_MESSAGE,
+  BackgroundMediaError,
+  isBackgroundRemovalRejection,
+  lookRecordForHeyGenLook,
+  markLookBackgroundUnsupported,
+} from "@/lib/backgrounds/media";
 import { adjustedBackgroundUrl } from "@/lib/backgrounds/renditions";
 import { backgroundsEnabledFor } from "@/lib/backgrounds/access";
 import type { BackgroundAdjust } from "@/lib/backgrounds/adjust";
@@ -103,6 +109,10 @@ export async function generateAvatarVideo(
   let heygenLookId: string | null;
   let resolvedLookId: string | null;
   let lookBackgroundRemoval: string | null = null;
+  // The look record whose background setting applies (the same as
+  // resolvedLookId, or for an avatar without looks of its own, the record of
+  // the HeyGen look it points at).
+  let backgroundLookId: string | null = null;
 
   if (avatar.looks.length > 0) {
     const look = avatarLookId ? avatar.looks.find((l) => l.id === avatarLookId) : undefined;
@@ -112,12 +122,20 @@ export async function generateAvatarVideo(
     heygenLookId = look.heygenLookId;
     resolvedLookId = look.id;
     lookBackgroundRemoval = look.backgroundRemoval;
+    backgroundLookId = look.id;
   } else {
     if (!avatar.heygenAvatarId || avatar.status !== "ready") {
       return { ok: false, code: "AVATAR_NOT_READY", error: "This avatar isn't ready to generate videos from yet." };
     }
     heygenLookId = avatar.heygenAvatarId;
     resolvedLookId = null;
+    // E.g. an admin's "Test avatar" copy: same HeyGen look as the client's
+    // avatar, so the same background support.
+    if (options.backgroundMediaId) {
+      const record = await lookRecordForHeyGenLook(heygenLookId);
+      lookBackgroundRemoval = record?.backgroundRemoval ?? null;
+      backgroundLookId = record?.id ?? null;
+    }
   }
 
   // A voice picked in the workspace wins; otherwise the look's own default
@@ -137,8 +155,9 @@ export async function generateAvatarVideo(
     return { ok: false, code: "NO_VOICE", error: "This avatar has no default voice set up yet." };
   }
 
-  // A custom background: checked before credits are reserved. Legacy
-  // looks-less avatars never support it.
+  // A custom background: checked before credits are reserved. An avatar
+  // without looks of its own uses its HeyGen look's record (above), and is
+  // refused when there isn't one.
   let background: { kind: "image" | "video"; url: string } | null = null;
   if (options.backgroundMediaId) {
     const media = await prisma.backgroundMedia.findFirst({
@@ -262,8 +281,8 @@ export async function generateAvatarVideo(
       data: { status: "FAILED" as VideoGenerationStatus, errorMessage: message },
     });
 
-    if (background && resolvedLookId && isBackgroundRemovalRejection(message)) {
-      await markLookBackgroundUnsupported(resolvedLookId);
+    if (background && backgroundLookId && isBackgroundRemovalRejection(message)) {
+      await markLookBackgroundUnsupported(backgroundLookId);
       return { ok: false, code: "BACKGROUND_NOT_SUPPORTED", error: BACKGROUND_REJECTED_MESSAGE };
     }
     // The provider's own text stays on the video row for admins; people get a plain message.

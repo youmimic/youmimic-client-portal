@@ -12,6 +12,7 @@ import { VIDEO_ASPECT_RATIOS } from "@/lib/validations/video";
 import { NewProjectButton } from "@/components/dashboard/project/new-project-button";
 import { avatarAccessWhere } from "@/lib/avatar-access";
 import { backgroundsEnabledFor } from "@/lib/backgrounds/access";
+import { lookRecordForHeyGenLook } from "@/lib/backgrounds/media";
 import { pixabayConfigured } from "@/lib/backgrounds/pixabay";
 
 export const metadata = {
@@ -62,6 +63,11 @@ export default async function AvatarStudioPage({
 
   if (!avatar) notFound();
   const backgroundsOn = await backgroundsEnabledFor(session.user.id);
+  // An avatar without looks of its own (an admin's "Test avatar" copy, or an
+  // old manual link) uses the background support of the HeyGen look it
+  // points at.
+  const standaloneLook =
+    avatar.looks.length === 0 && backgroundsOn ? await lookRecordForHeyGenLook(avatar.heygenAvatarId) : null;
 
   // For "same voice as X" narration shortcuts — e.g. a photo avatar
   // borrowing a digital twin's own voice. See lib/video-display.ts's
@@ -173,6 +179,7 @@ export default async function AvatarStudioPage({
           canViewCost={!!session.user.adminRole && !session.user.clientModeEnabled}
           userId={session.user.id}
           stockBackgrounds={pixabayConfigured()}
+          standaloneLook={standaloneLook ? { backgroundRemoval: standaloneLook.backgroundRemoval, cutoutUrl: standaloneLook.cutoutUrl } : null}
         />
       ) : (
         <Card>
