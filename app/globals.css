@@ -233,3 +233,9 @@
     animation: none;
   }
 }
+
+/* "Crop and download": the sliding progress bar while a copy is made. */
+@keyframes crop-progress {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
+}

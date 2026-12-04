@@ -3,6 +3,7 @@
 import { videoErrorFor } from "@/lib/video-errors";
 import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, Copy, Download, Pencil, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
+import { CropAndDownloadButton } from "@/components/dashboard/video/crop-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -186,6 +187,9 @@ export function FinalView({
               Download{showCaptions && video.captionedVideoUrl ? " with captions" : ""}
             </a>
           </Button>
+        )}
+        {project.status === "COMPLETED" && playableUrl && (
+          <CropAndDownloadButton videoId={video.id} videoUrl={playableUrl} captions={showCaptions && !!video.captionedVideoUrl} />
         )}
         {!generating && (
           <Button type="button" variant={project.status === "FAILED" ? "default" : "outline"} onClick={onEdit}>

@@ -49,14 +49,16 @@ function ffmpegPath(): string {
   return p;
 }
 
-export function runFfmpeg(args: string[]): Promise<{ code: number | null; stderr: string }> {
+// timeoutMs: a hard limit, after which ffmpeg is stopped (longer jobs, such
+// as "Crop and download", pass their own).
+export function runFfmpeg(args: string[], timeoutMs: number = FFMPEG_TIMEOUT_MS): Promise<{ code: number | null; stderr: string }> {
   return new Promise((resolve, reject) => {
     const child = spawn(ffmpegPath(), args, { stdio: ["ignore", "ignore", "pipe"] });
     let stderr = "";
     child.stderr.on("data", (d: Buffer) => {
       stderr = (stderr + d.toString()).slice(-20_000);
     });
-    const timer = setTimeout(() => child.kill("SIGKILL"), FFMPEG_TIMEOUT_MS);
+    const timer = setTimeout(() => child.kill("SIGKILL"), timeoutMs);
     child.on("error", (err) => {
       clearTimeout(timer);
       reject(err);
