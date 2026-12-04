@@ -16,6 +16,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { CropAndDownloadButton } from "@/components/dashboard/video/crop-dialog";
+import { SubtitlesButton } from "@/components/dashboard/video/subtitles-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -395,6 +396,7 @@ export function VideoDetail({
               captions={showCaptions && !!video.captionedVideoUrl}
             />
           )}
+          {video.status === "COMPLETED" && <SubtitlesButton videoId={video.id} />}
           {/* Regenerate/duplicate-and-edit both assume a single-scene video
               (they post to the avatar-studio generate-video endpoint) — wrong
               for a project render, which must go through the project's own
