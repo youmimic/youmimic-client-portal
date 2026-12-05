@@ -16,10 +16,12 @@ export const STATUS_LABEL: Record<VideoStatus, string> = {
   FAILED: "Failed",
 };
 
+// What clients see for each engine. The stored values (and what we send the
+// provider) keep the provider's model names; clients see quality tiers.
 export const ENGINE_LABEL: Record<VideoEngineValue, string> = {
-  AVATAR_III: "Avatar III",
-  AVATAR_IV: "Avatar IV",
-  AVATAR_V: "Avatar V",
+  AVATAR_III: "Standard",
+  AVATAR_IV: "Pro",
+  AVATAR_V: "Ultra",
 };
 
 export const ASPECT_RATIO_LABEL: Record<string, string> = {

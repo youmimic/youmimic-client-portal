@@ -393,7 +393,7 @@ export function VideoSettingsPanel({
                         onClick={() => onProjectChange({ resolution: r })}
                         className={optionClass(resolution === r)}
                       >
-                        {r === "4k" ? "4K" : (r ?? "Standard")}
+                        {r === "4k" ? "4K" : (r ?? "Default")}
                       </button>
                     ))}
                 </div>

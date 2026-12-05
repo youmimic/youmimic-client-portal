@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { ENGINE_LABEL } from "@/lib/video-display";
 
 type ActionState = { loading: "status" | "url" | "delete" | null; error: string | null };
 const idle: ActionState = { loading: null, error: null };
@@ -37,12 +38,6 @@ const STATUS_CLASS: Record<GeneratedVideoData["status"], string> = {
   PROCESSING: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300",
   COMPLETED: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300",
   FAILED: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300",
-};
-
-const ENGINE_LABEL: Record<GeneratedVideoData["engine"], string> = {
-  AVATAR_III: "Avatar III",
-  AVATAR_IV: "Avatar IV",
-  AVATAR_V: "Avatar V",
 };
 
 function formatDate(iso: string): string {
