@@ -468,9 +468,6 @@ export function VideoDetail({
               <DetailRow label="Voice" value={video.voiceName ?? "Avatar's own voice"} />
               <DetailRow label="Quality" value={ENGINE_LABEL[video.engine]} />
               {video.durationSeconds != null && <DetailRow label="Length" value={formatDuration(video.durationSeconds)} />}
-              {canViewCost && video.estimatedCostCents != null && (
-                <DetailRow label="Estimated cost" value={`~${formatCents(video.estimatedCostCents)}`} />
-              )}
             </dl>
           </CardContent>
         </Card>

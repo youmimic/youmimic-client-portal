@@ -13,7 +13,6 @@ import {
   ASPECT_RATIO_LABEL,
   estimateGeneration,
   expectedRenderSeconds,
-  formatCents,
   formatDateTime,
   formatDuration,
   type VideoEngineValue,
@@ -301,9 +300,6 @@ export function FinalView({
               <Detail label="Format" value={ASPECT_RATIO_LABEL[project.aspectRatio] ?? project.aspectRatio} />
               <Detail label="Resolution" value={project.resolution ?? "Default"} />
               {video.durationSeconds != null && <Detail label="Length" value={formatDuration(video.durationSeconds)} />}
-              {canViewCost && video.estimatedCostCents != null && (
-                <Detail label="Estimated cost" value={`~${formatCents(video.estimatedCostCents)}`} />
-              )}
             </dl>
           </CardContent>
         </Card>

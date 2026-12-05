@@ -14,6 +14,7 @@ const work = vi.hoisted(() => ({
   processCutoutQueue: vi.fn(async () => ({ started: 0 })),
   processOverlayRenders: vi.fn(async () => ({ checked: 0 })),
   removeOldCrops: vi.fn(async () => ({ deleted: 0 })),
+  recordActualCosts: vi.fn(async () => ({ checked: 0, recorded: 0 })),
 }));
 vi.mock("@/lib/heygen/generate-video", () => ({
   refreshExpiringVideoUrls: work.refreshExpiringVideoUrls,
@@ -25,6 +26,7 @@ vi.mock("@/lib/checkout/process-draft-lifecycle", () => ({ processCheckoutDraftL
 vi.mock("@/lib/backgrounds/cutouts", () => ({ processCutoutQueue: work.processCutoutQueue }));
 vi.mock("@/lib/projects/overlay/render", () => ({ processOverlayRenders: work.processOverlayRenders }));
 vi.mock("@/lib/video-crop-server", () => ({ removeOldCrops: work.removeOldCrops }));
+vi.mock("@/lib/heygen/actual-cost", () => ({ recordActualCosts: work.recordActualCosts }));
 vi.mock("@/lib/bookings/process-reminders", () => ({ processBookingReminders: work.processBookingReminders }));
 vi.mock("@/lib/stripe/avatar-billing", () => ({ provisionAvatarStorageSubscription: vi.fn(), retryLegacyAvatarSubscription: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ default: { subscription: { findMany: vi.fn(async () => []) }, enterprise: { findUnique: vi.fn() } } }));
@@ -33,8 +35,9 @@ import * as video from "@/app/api/internal/videos/refresh-expired-urls/route";
 import * as billing from "@/app/api/internal/billing/retry-failed-provisioning/route";
 import * as cutouts from "@/app/api/internal/looks/cutouts/route";
 import * as overlay from "@/app/api/internal/videos/overlay/route";
+import * as actualCost from "@/app/api/internal/videos/actual-cost/route";
 
-const routes = { video, billing, cutouts, overlay };
+const routes = { video, billing, cutouts, overlay, actualCost };
 const call = (auth?: string) =>
   new Request("http://localhost/cron", { headers: auth ? { authorization: auth } : {} });
 
@@ -49,10 +52,12 @@ describe("cron routes", () => {
     expect(crons.map((c) => c.path).sort()).toEqual([
       "/api/internal/billing/retry-failed-provisioning",
       "/api/internal/looks/cutouts",
+      "/api/internal/videos/actual-cost",
       "/api/internal/videos/overlay",
       "/api/internal/videos/refresh-expired-urls",
     ]);
     expect(typeof overlay.GET).toBe("function");
+    expect(typeof actualCost.GET).toBe("function");
     expect(typeof video.GET).toBe("function");
     expect(typeof billing.GET).toBe("function");
     expect(typeof cutouts.GET).toBe("function");

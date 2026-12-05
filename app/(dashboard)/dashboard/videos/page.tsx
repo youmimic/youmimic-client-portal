@@ -66,19 +66,12 @@ export default async function VideosPage({
     });
   }
 
-  // Sum of every completed video's own stored estimate — not recomputed
-  // live, so this total stays consistent with what each video shows even if
-  // lib/heygen/pricing.ts's rates are updated later (see that file).
-  const totalEstimatedCostCents = videos.reduce(
-    (sum, v) => sum + (v.estimatedCostCents ?? 0),
-    0,
-  );
   const totalDurationSeconds = videos.reduce(
     (sum, v) => sum + (v.durationSeconds ?? 0),
     0,
   );
-  // Cost is an internal, billing-facing figure — only admins see it here.
-  // Everyone else sees how much video they've actually produced instead.
+  // What videos cost is shown in the admin area (/admin/costs), not here.
+  // isAdmin only decides whether failure details are shown in full.
   const isAdmin = !!session.user.adminRole && !session.user.clientModeEnabled;
 
   return (
@@ -88,17 +81,7 @@ export default async function VideosPage({
           <h1 className="text-2xl font-semibold tracking-tight">Videos</h1>
           <p className="text-muted-foreground">
             Every video generated across all of your avatars, newest first.
-            {isAdmin && totalEstimatedCostCents > 0 && (
-              <>
-                {" "}
-                Estimated usage so far:{" "}
-                <span className="font-medium text-foreground">
-                  ${(totalEstimatedCostCents / 100).toFixed(2)}
-                </span>
-                .
-              </>
-            )}
-            {!isAdmin && totalDurationSeconds > 0 && (
+            {totalDurationSeconds > 0 && (
               <>
                 {" "}
                 Total video length so far:{" "}

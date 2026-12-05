@@ -142,6 +142,44 @@ async function heygenFetch<T>(path: string, init?: RequestInit, timeoutMs?: numb
   return (json?.data ?? json) as T;
 }
 
+// What HeyGen actually charged, from its request log (GET /v3/requests,
+// checked live 2026-12-05). start_time and end_time (Unix seconds, at most 90
+// days apart) are required. Each write call has a job ({ id, type }) and a
+// charge ({ amount, amount_usd, unit, refunded }). The job id is the
+// video_id for Avatar IV/V/6 videos and "<video_id>-general" for Avatar III
+// and studio jobs; HyperFrames renders use the render id. On this account's
+// dollar wallet, amount is in dollars (amount_usd is the same, rounded to
+// cents), so amount is used whenever amount_usd says the charge is in
+// dollars. A refunded charge counts as nothing.
+export type HeyGenJobCharge = { jobId: string; usd: number };
+
+type HeyGenRequestLogPage = {
+  data: { job: { id: string } | null; charge: { amount: number; amount_usd: number | null; refunded: boolean } | null }[];
+  has_more: boolean;
+  next_token: string | null;
+};
+
+export async function listHeyGenJobCharges(startTime: Date, endTime: Date): Promise<HeyGenJobCharge[]> {
+  const charges: HeyGenJobCharge[] = [];
+  let token: string | null = null;
+  for (let page = 0; page < 50; page++) {
+    const query = new URLSearchParams({
+      start_time: String(Math.floor(startTime.getTime() / 1000)),
+      end_time: String(Math.ceil(endTime.getTime() / 1000)),
+      limit: "100",
+      ...(token ? { token } : {}),
+    });
+    const res: HeyGenRequestLogPage = await heygenFetchRaw<HeyGenRequestLogPage>(`/v3/requests?${query}`, undefined, 15000);
+    for (const row of res.data) {
+      if (!row.job?.id || !row.charge || row.charge.amount_usd === null) continue;
+      charges.push({ jobId: row.job.id.replace(/-general$/, ""), usd: row.charge.refunded ? 0 : row.charge.amount });
+    }
+    if (!res.has_more || !res.next_token) break;
+    token = res.next_token;
+  }
+  return charges;
+}
+
 export async function getHeyGenAvatarLook(lookId: string): Promise<HeyGenAvatarLook> {
   return heygenFetch<HeyGenAvatarLook>(`/v3/avatars/looks/${encodeURIComponent(lookId)}`);
 }
