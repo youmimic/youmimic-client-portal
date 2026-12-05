@@ -1,6 +1,10 @@
 # HANDOFF.md
 
-## Session: Free stock backgrounds (Pixabay) — 2026-11-28 (latest)
+## Session: Quality tiers, Avatar 6, real HeyGen costs — 2026-12-05 (latest)
+
+Three stacked branches, none merged yet: `feature/subtitle-download` (.srt download, no migration), `feature/quality-names` (clients see Standard / Pro / Ultra instead of Avatar III / IV / V, no migration), and `feature/avatar-6` on top of quality-names. Avatar 6 needs migration `20261205120000_avatar_6_engines` (two enum values, applied to the dev branch only). New lineup: Standard = Avatar III, Pro = Avatar 6 Turbo, Ultra = Avatar 6, with Avatar IV and V under "More options" as Classic Pro / Classic Ultra. Avatar 6 is 1080p only here (HeyGen rejects 720p/4K; 2K not offered yet). Credits per tier unchanged. USD rates re-measured from HeyGen's request log (`GET /v3/requests`, job id = video id, `-general` suffix for Avatar III/studio jobs): Avatar V costs about $0.12/s, not $0.0667. All 109 looks support Avatar 6. Next: record each video's real charge from the request log. Detail in `updates/2026-12-05-avatar-6.md`.
+
+## Session: Free stock backgrounds (Pixabay) — 2026-11-28
 
 Branch `feature/pixabay-backgrounds` (stacked on `feature/avatar-cutouts`). A "Browse free backgrounds" dialog in the Background box searches Pixabay through our server (key server-side, results cached 24 h as Pixabay requires) and copies a picked photo/video into the user's own background folder (no hotlinking), recording source/id/page/contributor. Hidden unless `PIXABAY_API_KEY` is set. Migration `20261128120000_background_media_source` (branch only). Tests 478 pass; live search not yet tried (no key). Detail in `updates/2026-11-28-pixabay-backgrounds.md`.
 

@@ -31,6 +31,8 @@ const ENGINE_TO_PRISMA: Record<HeyGenEngine, VideoEngine> = {
   avatar_iii: "AVATAR_III" as VideoEngine,
   avatar_iv: "AVATAR_IV" as VideoEngine,
   avatar_v: "AVATAR_V" as VideoEngine,
+  avatar_6: "AVATAR_6" as VideoEngine,
+  avatar_6_turbo: "AVATAR_6_TURBO" as VideoEngine,
 };
 
 // Optional workspace settings. Every field is optional so callers that only

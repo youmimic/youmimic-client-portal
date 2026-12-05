@@ -25,6 +25,8 @@ const ENGINE_FROM_PRISMA = {
   AVATAR_III: "avatar_iii",
   AVATAR_IV: "avatar_iv",
   AVATAR_V: "avatar_v",
+  AVATAR_6: "avatar_6",
+  AVATAR_6_TURBO: "avatar_6_turbo",
 } as const;
 
 export default async function AvatarStudioPage({

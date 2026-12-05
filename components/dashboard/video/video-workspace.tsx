@@ -25,7 +25,7 @@ import { BackgroundPicker } from "@/components/dashboard/background-picker";
 import type { BackgroundMediaRef } from "@/lib/projects/rules";
 import type { BackgroundAdjust } from "@/lib/backgrounds/adjust";
 import type { HeyGenEngine } from "@/lib/heygen";
-import { VIDEO_ASPECT_RATIOS, VIDEO_RESOLUTIONS } from "@/lib/validations/video";
+import { VIDEO_ASPECT_RATIOS, VIDEO_RESOLUTIONS, resolutionAllowed } from "@/lib/validations/video";
 import {
   ASPECT_RATIO_LABEL,
   avatarVoiceShortcuts,
@@ -606,7 +606,7 @@ export function VideoWorkspace({
                     onChange={(v) => setResolution(v === "default" ? null : v)}
                     options={[
                       { value: "default", label: "Default" },
-                      ...VIDEO_RESOLUTIONS.filter((r) => r !== "4k" || engine === "avatar_iii").map((r) => ({
+                      ...VIDEO_RESOLUTIONS.filter((r) => resolutionAllowed(engine, r)).map((r) => ({
                         value: r,
                         label: r === "4k" ? "4K" : r,
                         hint: r === "4k" ? "Standard quality only" : undefined,
@@ -617,11 +617,10 @@ export function VideoWorkspace({
                     value={engine}
                     onChange={(e) => {
                       setEngine(e);
-                      // 4K is only available on Avatar III (see
-                      // lib/heygen/pricing.ts) — switching away from it with
-                      // 4K selected would otherwise leave a resolution value
-                      // the provider doesn't support for that engine.
-                      if (e !== "avatar_iii" && resolution === "4k") setResolution(null);
+                      // 4K is Standard only and Pro/Ultra (Avatar 6) are
+                      // 1080p only, so clear a resolution the new engine
+                      // can't render.
+                      if (resolution && !resolutionAllowed(e, resolution)) setResolution(null);
                     }}
                     canViewCost={canViewCost}
                   />

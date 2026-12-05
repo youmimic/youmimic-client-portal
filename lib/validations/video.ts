@@ -6,7 +6,7 @@ import { backgroundAdjustSchema } from "@/lib/backgrounds/adjust";
 // deliberately chosen as this app's default. See
 // components/dashboard/engine-picker.tsx for the per-engine cost/quality
 // tradeoffs shown to the user.
-export const VIDEO_ENGINES = ["avatar_iii", "avatar_iv", "avatar_v"] as const;
+export const VIDEO_ENGINES = ["avatar_iii", "avatar_iv", "avatar_v", "avatar_6", "avatar_6_turbo"] as const;
 
 // Subset of the provider's aspect ratios and resolutions offered in the UI.
 // 4k is only available on Avatar III, for Digital Twin/Studio avatar looks
@@ -45,6 +45,23 @@ export const generateVideoSchema = z
   .refine((data) => data.resolution !== "4k" || data.engine === "avatar_iii", {
     message: "4K is only available with Standard quality",
     path: ["resolution"],
+  })
+  // Avatar 6 (Pro and Ultra) renders at 1080p here (HeyGen rejects 720p and 4K).
+  .refine((data) => !data.resolution || resolutionAllowed(data.engine, data.resolution), {
+    message: "Pro and Ultra quality render at 1080p",
+    path: ["resolution"],
   });
+
+export function isAvatar6Engine(engine: string): boolean {
+  return engine === "avatar_6" || engine === "avatar_6_turbo";
+}
+
+// Which resolutions an engine can be asked for (the "Default" option is
+// always allowed). 4K: Avatar III only. Avatar 6: 1080p only (it also offers
+// 2K, which isn't in VIDEO_RESOLUTIONS yet).
+export function resolutionAllowed(engine: string, resolution: string): boolean {
+  if (isAvatar6Engine(engine)) return resolution === "1080p";
+  return resolution !== "4k" || engine === "avatar_iii";
+}
 
 export type GenerateVideoInput = z.infer<typeof generateVideoSchema>;

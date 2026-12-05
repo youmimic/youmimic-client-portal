@@ -84,6 +84,8 @@ const ENGINE_API: Record<VideoEngineValue, string> = {
   AVATAR_III: "avatar_iii",
   AVATAR_IV: "avatar_iv",
   AVATAR_V: "avatar_v",
+  AVATAR_6: "avatar_6",
+  AVATAR_6_TURBO: "avatar_6_turbo",
 };
 
 // Poll gently: every 6 seconds for the first two minutes, then every 15.

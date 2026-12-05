@@ -11,10 +11,16 @@ import type { VideoEngine, PlanType } from "@/app/generated/prisma/enums";
 // starting point. Confirm the real per-engine credit cost with the product
 // owner before these numbers are treated as final — see PLAN_CREDIT_LIMITS_MILLI
 // below for why that doesn't block shipping the mechanism itself.
+//
+// Avatar 6 (added 2026-12-05) took over the Pro and Ultra names, so it uses
+// the same credit rate those tiers already had: what clients pay in credits
+// per tier doesn't change, only which engine renders it.
 export const ENGINE_CREDITS_PER_SECOND_MILLI: Record<VideoEngine, number> = {
   AVATAR_III: 16.7,
   AVATAR_IV: 66.7,
   AVATAR_V: 66.7,
+  AVATAR_6: 66.7,
+  AVATAR_6_TURBO: 66.7,
 };
 
 // PLACEHOLDER: per-plan monthly credit limits, in millicredits. Set very

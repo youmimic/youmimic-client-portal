@@ -586,7 +586,7 @@ function MoreOptions({
                 className="min-h-20"
               />
               <p className="text-xs text-muted-foreground">
-                Describes how animated this scene looks. Only applies with Ultra quality, and hasn&apos;t
+                Describes how animated this scene looks. Only applies with Classic Ultra quality, and hasn&apos;t
                 been tried against a real avatar yet, so treat it as experimental.
               </p>
             </div>

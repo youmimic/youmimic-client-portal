@@ -912,6 +912,10 @@ enum VideoEngine {
   AVATAR_III
   AVATAR_IV
   AVATAR_V
+  // Avatar 6 (HeyGen engine types "heygen-avatar-6" and "heygen-avatar-6-turbo"),
+  // added 2026-12-05. 1080p only in projects; 1080p or 2K for single videos.
+  AVATAR_6
+  AVATAR_6_TURBO
 }
 
 // Matches HeyGen's watermark.placement.position field — confirmed live
