@@ -46,18 +46,26 @@ export default async function VideoPage({
 
   // Only the project's current (most recent) render redirects into the live
   // editor — that's the one page meant to show "the" video for a project.
+  // Not without an active subscription, though: the project editor needs one
+  // (proxy.ts), so the redirect would land on the billing page and the
+  // person couldn't watch or download their own finished video. They get
+  // this page instead, read-only like any other video. Admins are exempt
+  // from the subscription check, as in proxy.ts.
   // An older render (from before the project was edited and regenerated)
   // gets its own stable page here instead, so editing+regenerating a
   // project never leaves an earlier render unreachable — see VideoDetail's
   // own regenerate() for the equivalent, already-correct behavior on
   // non-project videos (always creates a new row/URL, never overwrites).
+  const canOpenProject = !!session.user.hasActiveSubscription || !!session.user.adminRole;
+  let latestProjectVideoId: string | null = null;
   if (video.projectId) {
     const latest = await prisma.generatedVideo.findFirst({
       where: { projectId: video.projectId, userId: session.user.id },
       orderBy: { createdAt: "desc" },
       select: { id: true },
     });
-    if (latest?.id === video.id) {
+    latestProjectVideoId = latest?.id ?? null;
+    if (latest?.id === video.id && canOpenProject) {
       redirect(`/dashboard/videos/projects/${video.projectId}`);
     }
   }
@@ -116,7 +124,18 @@ export default async function VideoPage({
           voiceName: video.voiceName,
           avatarLookId: video.avatarLookId,
           project: video.project
-            ? { id: video.project.id, title: video.project.title.trim() || "Untitled video" }
+            ? {
+                id: video.project.id,
+                title: video.project.title.trim() || "Untitled video",
+                isCurrent: latestProjectVideoId === video.id,
+                canOpen: canOpenProject,
+                // Without a subscription the project editor is closed, so
+                // "current version" means the latest render's own page.
+                currentHref:
+                  canOpenProject || !latestProjectVideoId
+                    ? `/dashboard/videos/projects/${video.project.id}`
+                    : `/dashboard/videos/${latestProjectVideoId}`,
+              }
             : null,
         }}
       />
