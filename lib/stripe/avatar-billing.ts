@@ -1,6 +1,7 @@
 import type Stripe from "stripe";
 import stripe from "@/lib/stripe";
 import prisma from "@/lib/prisma";
+import { marketMetadata } from "@/lib/stripe/market";
 import {
   BillingComponent,
   BillingInterval,
@@ -148,7 +149,7 @@ async function createAvatarStripeSubscription(params: {
         customer: stripeCustomerId,
         items: [{ price: priceId }],
         default_payment_method: paymentMethodId,
-        metadata: { avatarId, enterpriseId },
+        metadata: { avatarId, enterpriseId, ...marketMetadata() },
       },
       { idempotencyKey: `avatar-storage-${avatarId}` },
     );
@@ -372,6 +373,7 @@ export async function createAvatarBillingSetupSession(
         enterpriseId,
         avatarIds: avatarIds.join(","),
         stripePriceId: priceId,
+        ...marketMetadata(),
       },
     });
     if (!session.url) {

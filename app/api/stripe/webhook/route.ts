@@ -20,6 +20,7 @@ import {
   sendPaymentFailedEmail,
 } from "@/lib/mailer";
 import { activateGuestAccountForDraft } from "@/lib/checkout/activate-guest-account";
+import { belongsToThisSite, eventMarketMetadata } from "@/lib/stripe/market";
 import { AVATAR_BILLING_SETUP_KIND, provisionLegacyAvatarSubscriptions } from "@/lib/stripe/avatar-billing";
 
 const PLAN_LABELS: Record<string, string> = {
@@ -616,6 +617,13 @@ export async function POST(req: Request) {
     const message = err instanceof Error ? err.message : "Unknown error";
     console.error("Stripe webhook signature verification failed:", message);
     return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
+  }
+
+  // The other site's event (both sites share one Stripe account; see
+  // lib/stripe/market.ts). Acknowledged so Stripe doesn't retry it here; the
+  // other site's own endpoint handles it.
+  if (!belongsToThisSite(eventMarketMetadata(event))) {
+    return NextResponse.json({ received: true, ignored: "other site" });
   }
 
   try {

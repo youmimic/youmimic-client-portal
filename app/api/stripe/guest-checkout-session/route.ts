@@ -5,6 +5,7 @@ import stripe from "@/lib/stripe";
 import { resolveGuestPriceId } from "@/lib/checkout/create-draft";
 import type { GuestCheckoutPlanType, GuestCheckoutBillingTerm } from "@/lib/validations/checkout-draft";
 import { gstTaxRates } from "@/lib/stripe/tax";
+import { marketMetadata } from "@/lib/stripe/market";
 
 const bodySchema = z.object({
   draftId: z.string().min(1),
@@ -89,7 +90,7 @@ export async function POST(req: Request) {
       const customer = await stripe.customers.create({
         email: draft.email,
         name: draft.fullName,
-        metadata: { checkoutDraftId: draft.id },
+        metadata: { checkoutDraftId: draft.id, ...marketMetadata() },
       });
       stripeCustomerId = customer.id;
     }
@@ -128,9 +129,12 @@ export async function POST(req: Request) {
         checkoutDraftId: draft.id,
         planType: draft.planType,
         billingTerm: draft.billingTerm,
+        ...marketMetadata(),
       },
+      // Site tag on the subscription too, so its invoices carry it and the
+      // other site's webhook skips them (lib/stripe/market.ts).
       subscription_data: {
-        metadata: { checkoutDraftId: draft.id },
+        metadata: { checkoutDraftId: draft.id, ...marketMetadata() },
       },
     });
 

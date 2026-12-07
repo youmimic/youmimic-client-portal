@@ -103,6 +103,80 @@ describe("POST /api/stripe/webhook — signature verification gate", () => {
   });
 });
 
+// Both sites share one Stripe account (lib/stripe/market.ts). lib/prisma is
+// mocked as an empty object above, so an event that reaches a handler fails
+// with a 500 on its first database call: a 200 means it was skipped.
+describe("POST /api/stripe/webhook — the other site's events", () => {
+  const checkoutEvent = (metadata: Record<string, string>) => ({
+    id: "evt_1",
+    type: "checkout.session.completed",
+    data: { object: { id: "cs_1", customer: "cus_1", subscription: "sub_1", metadata } },
+  });
+  const invoiceEvent = (metadata: Record<string, string> | null) => ({
+    id: "evt_2",
+    type: "invoice.payment_succeeded",
+    data: {
+      object: {
+        id: "in_1",
+        customer: "cus_1",
+        parent: metadata ? { subscription_details: { subscription: "sub_1", metadata } } : null,
+      },
+    },
+  });
+
+  beforeEach(() => {
+    vi.stubEnv("STRIPE_WEBHOOK_SECRET", "whsec_real");
+  });
+
+  it("Australian site skips a checkout tagged for Canada", async () => {
+    vi.stubEnv("NEXT_PUBLIC_MARKET", "");
+    constructEvent.mockReturnValue(checkoutEvent({ market: "CA", planType: "SMALL_BUSINESS" }));
+
+    const res = await POST(makeRequest("{}"));
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ received: true, ignored: "other site" });
+  });
+
+  it("Canadian site skips an untagged invoice (everything from before is Australian)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_MARKET", "CA");
+    constructEvent.mockReturnValue(invoiceEvent(null));
+
+    const res = await POST(makeRequest("{}"));
+
+    expect(await res.json()).toEqual({ received: true, ignored: "other site" });
+  });
+
+  it("Canadian site skips an invoice whose subscription is tagged AU", async () => {
+    vi.stubEnv("NEXT_PUBLIC_MARKET", "CA");
+    constructEvent.mockReturnValue(invoiceEvent({ market: "AU" }));
+
+    const res = await POST(makeRequest("{}"));
+
+    expect(await res.json()).toEqual({ received: true, ignored: "other site" });
+  });
+
+  it("Canadian site handles its own tagged checkout (reaches the handler)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_MARKET", "CA");
+    constructEvent.mockReturnValue(checkoutEvent({ market: "CA", planType: "SMALL_BUSINESS" }));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const res = await POST(makeRequest("{}"));
+
+    expect(res.status).toBe(500);
+  });
+
+  it("Australian site still handles untagged events (reaches the handler)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_MARKET", "");
+    constructEvent.mockReturnValue(invoiceEvent({}));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const res = await POST(makeRequest("{}"));
+
+    expect(res.status).toBe(500);
+  });
+});
+
 describe("toStatus", () => {
   it("maps known Stripe statuses to the local enum", () => {
     expect(toStatus("active")).toBe(SubscriptionStatus.ACTIVE);

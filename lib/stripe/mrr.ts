@@ -1,4 +1,6 @@
 import Stripe from "stripe";
+import { currentMarket } from "@/lib/market";
+import { belongsToThisSite } from "@/lib/stripe/market";
 
 // Deliberately its own client, built from its own env var — not the shared
 // `@/lib/stripe` client, which is test-mode and drives real
@@ -54,6 +56,9 @@ export async function fetchMrr(): Promise<MrrResult> {
     const totalsByCurrency = new Map<string, { amountCents: number; subscriptionCount: number }>();
 
     for await (const subscription of stripe.subscriptions.list({ status: "active", limit: 100 })) {
+      // The other site's subscriptions live in the same Stripe account
+      // (lib/stripe/market.ts); each site reports only its own MRR.
+      if (!belongsToThisSite(subscription.metadata)) continue;
       const currency = subscription.currency;
       const bucket = totalsByCurrency.get(currency) ?? { amountCents: 0, subscriptionCount: 0 };
       bucket.subscriptionCount += 1;
@@ -74,7 +79,7 @@ export async function fetchMrr(): Promise<MrrResult> {
     }
 
     if (totalsByCurrency.size === 0) {
-      return { ok: true, amountCents: 0, currency: "aud", subscriptionCount: 0 };
+      return { ok: true, amountCents: 0, currency: currentMarket().currency.toLowerCase(), subscriptionCount: 0 };
     }
 
     // Multi-currency accounts: report whichever currency carries the most

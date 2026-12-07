@@ -5,6 +5,7 @@ import prisma from "@/lib/prisma";
 import stripe from "@/lib/stripe";
 import { maxAvatarsFor } from "@/lib/pricing/plans";
 import { gstTaxRates } from "@/lib/stripe/tax";
+import { marketMetadata } from "@/lib/stripe/market";
 
 // MID_MARKET/SMALL_BUSINESS both bill monthly regardless of the 12mo/24mo
 // commitment term shown on the pricing page — the term only changes which
@@ -188,9 +189,10 @@ export async function POST(req: Request) {
       const customer = await stripe.customers.create({
         email: user.email,
         name: user.name,
-        metadata: isPersonalPlan
-          ? { userId: session.user.id }
-          : { enterpriseId: enterpriseId! },
+        metadata: {
+          ...(isPersonalPlan ? { userId: session.user.id } : { enterpriseId: enterpriseId! }),
+          ...marketMetadata(),
+        },
       });
       stripeCustomerId = customer.id;
 
@@ -241,7 +243,11 @@ export async function POST(req: Request) {
         planType,
         userId: isPersonalPlan ? session.user.id : "",
         enterpriseId: planType === "ENTERPRISE" ? (enterpriseId ?? "") : "",
+        ...marketMetadata(),
       },
+      // The subscription (and its invoices) carry the site tag too, so the
+      // other site's webhook skips their events (lib/stripe/market.ts).
+      subscription_data: { metadata: marketMetadata() },
     });
 
     return NextResponse.json({ url: checkoutSession.url });
