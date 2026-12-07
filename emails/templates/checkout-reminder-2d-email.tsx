@@ -34,7 +34,7 @@ export function CheckoutReminder2dEmail({
           margin: 0,
         }}
       >
-        Your details are saved — {planLabel} at {priceDisplay} (includes GST: {gstBreakdown}).
+        Your details are saved — {planLabel} at {priceDisplay}{gstBreakdown ? ` (includes GST: ${gstBreakdown})` : ""}.
         Pick up right where you left off whenever you&apos;re ready.
       </Text>
     </EmailLayout>

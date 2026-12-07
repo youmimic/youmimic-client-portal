@@ -1,6 +1,8 @@
+import { brandName, currentMarket } from "@/lib/market";
 import type { Metadata } from "next";
 
-export const SITE_NAME = "YouMimic";
+// "YouMimic", or "YouMimic Canada" on the Canadian site (lib/market.ts).
+export const SITE_NAME = brandName();
 
 // Set explicitly on every page (not via Next's opengraph-image file
 // convention): a page that defines its own openGraph replaces the site
@@ -41,7 +43,7 @@ export function pageMetadata({
       url: path,
       siteName: SITE_NAME,
       type: "website",
-      locale: "en_AU",
+      locale: currentMarket().ogLocale,
       images: [SHARE_IMAGE],
     },
     twitter: {
@@ -109,7 +111,7 @@ export function organizationJsonLd() {
               "@type": "ContactPoint",
               contactType: "sales",
               email: salesEmail,
-              areaServed: "AU",
+              areaServed: currentMarket().code,
             },
           ],
         }

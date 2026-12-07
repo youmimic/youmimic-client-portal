@@ -1,5 +1,6 @@
 "use client";
 
+import { currentMarket } from "@/lib/market";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm, useWatch, useFieldArray } from "react-hook-form";
@@ -700,7 +701,7 @@ function EditDialog({
                               <FormControl>
                                 <Input
                                   type="tel"
-                                  placeholder="+61 4xx xxx xxx"
+                                  placeholder={currentMarket().phoneExample}
                                   {...field}
                                 />
                               </FormControl>

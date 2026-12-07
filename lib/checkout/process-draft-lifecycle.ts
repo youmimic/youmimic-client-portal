@@ -2,7 +2,7 @@ import prisma from "@/lib/prisma";
 import { sendCheckoutReminder2dEmail, sendCheckoutReminder7dEmail } from "@/lib/mailer";
 import { CHECKOUT_PLANS, type CheckoutPlanKey } from "@/lib/checkout/plan-keys";
 import type { BillingTermKey } from "@/lib/pricing/plans";
-import { formatGstBreakdown } from "@/lib/pricing/gst";
+import { gstNoteFor } from "@/lib/pricing/gst";
 import { deleteDraftAndStripeCustomer } from "@/lib/checkout/delete-draft";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -36,11 +36,12 @@ function priceDisplay(planType: string, billingTerm: string): string {
 
 // Platform-fee only, same scope as priceDisplay above — these reminder
 // emails never fetch the draft's avatarCount, so there's no avatar-storage
-// total to break out here, only the base plan price already shown.
+// total to break out here, only the base plan price already shown. Empty on
+// a site that doesn't charge GST; the templates then leave that part out.
 function gstBreakdown(planType: string, billingTerm: string): string {
   const plan = CHECKOUT_PLANS[planType as CheckoutPlanKey];
   const cents = plan?.byTerm[billingTerm as BillingTermKey]?.priceCents;
-  return cents ? formatGstBreakdown(cents) : "";
+  return (cents && gstNoteFor(cents)) || "";
 }
 
 function resumeUrl(draft: { id: string; planType: string; billingTerm: string }): string {

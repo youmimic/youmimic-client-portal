@@ -1,5 +1,6 @@
 "use client";
 
+import { currentMarket } from "@/lib/market";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -662,7 +663,7 @@ export function NewBookingDialog() {
                               <FormControl>
                                 <Input
                                   type="tel"
-                                  placeholder="+61 4xx xxx xxx"
+                                  placeholder={currentMarket().phoneExample}
                                   {...field}
                                 />
                               </FormControl>

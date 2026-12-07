@@ -1,5 +1,6 @@
 // src/lib/mailer.ts
 import "server-only";
+import { brandName } from "@/lib/market";
 import { resend } from "./resend";
 import { VerifyEmailTemplate } from "@/emails/templates/verify-email";
 import { ForgotPasswordEmail } from "@/emails/templates/forgot-password-email";
@@ -35,7 +36,8 @@ function getFromEmail() {
     throw new Error("EMAIL_FROM is not configured");
   }
 
-  return `youmimic <${emailFrom}>`;
+  // "youmimic", or "youmimic Canada" on the Canadian site (lib/market.ts).
+  return `${brandName("youmimic")} <${emailFrom}>`;
 }
 
 export async function sendVerifyEmail({

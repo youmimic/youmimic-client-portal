@@ -20,7 +20,7 @@ import {
   smallBusiness,
   type BillingTermKey,
 } from "@/lib/pricing/plans";
-import { formatGstBreakdown } from "@/lib/pricing/gst";
+import { pricingTaxLine } from "@/lib/pricing/gst";
 
 function bookNowHref(planType: "MID_MARKET" | "SMALL_BUSINESS", term: BillingTermKey): string {
   // Public review page; redirects an authenticated visitor to /dashboard/checkout.
@@ -79,7 +79,7 @@ export function PricingPlans() {
               {corporate.priceDisplay}
             </p>
             <p className="mb-4 text-xs text-muted-foreground">
-              {formatGstBreakdown(corporate.priceCents)} incl.
+              {pricingTaxLine(corporate.priceCents)}
             </p>
             <ul className="space-y-2">
               {corporate.features.map((feature) => (
@@ -122,7 +122,7 @@ export function PricingPlans() {
                 {midMarketTier.priceDisplay}
               </p>
               <p className="mb-4 text-xs text-muted-foreground">
-                {formatGstBreakdown(midMarketTier.priceCents)} incl.
+                {pricingTaxLine(midMarketTier.priceCents)}
               </p>
               <ul className="space-y-2">
                 {[
@@ -168,7 +168,7 @@ export function PricingPlans() {
               {smallBusinessTier.priceDisplay}
             </p>
             <p className="mb-4 text-xs text-muted-foreground">
-              {formatGstBreakdown(smallBusinessTier.priceCents)} incl.
+              {pricingTaxLine(smallBusinessTier.priceCents)}
             </p>
             <ul className="space-y-2">
               {[

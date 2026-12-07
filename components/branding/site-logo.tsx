@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useTheme } from "next-themes";
 import { useSyncExternalStore } from "react";
+import { brandName, regionLabel } from "@/lib/market";
 import { cn } from "@/lib/utils";
 
 type SiteLogoProps = {
@@ -51,6 +52,11 @@ export function SiteLogo({
     resolvedIconVariant === "dark" ||
     (resolvedIconVariant === "auto" && mounted && resolvedTheme === "dark");
 
+  // "Canada" (or "Australia") as plain text after the wordmark, in the
+  // wordmark's own colour, when the site's market is set (lib/market.ts).
+  // Plain text rather than artwork so further regions follow the same way.
+  const region = regionLabel();
+
   const iconSrc = isIconDark ? "/dark favicon.png" : "/green transparent favicon.png";
   const wordmarkSrc = isDark ? "/youmimic-white-transparent.png" : "/youmimic-green-transparent.png";
 
@@ -84,9 +90,17 @@ export function SiteLogo({
             style={{ width: "auto" }}
             priority
           />
+          {region ? (
+            <span
+              className="text-base font-semibold leading-none tracking-tight sm:text-lg md:text-xl"
+              style={{ color: isDark ? "#FFFFFF" : "#4C9997" }}
+            >
+              {region}
+            </span>
+          ) : null}
         </>
       ) : (
-        <span className="sr-only">YouMimic</span>
+        <span className="sr-only">{brandName()}</span>
       )}
     </Link>
   );

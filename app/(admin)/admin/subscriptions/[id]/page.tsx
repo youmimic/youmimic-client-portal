@@ -1,3 +1,4 @@
+import { currentMarket } from "@/lib/market";
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
@@ -386,7 +387,7 @@ function formatDate(date: Date): string {
 }
 
 function formatAmount(amount: number, currency: string): string {
-  return new Intl.NumberFormat("en-AU", {
+  return new Intl.NumberFormat(currentMarket().numberLocale, {
     style: "currency",
     currency: currency.toUpperCase(),
     minimumFractionDigits: 2,

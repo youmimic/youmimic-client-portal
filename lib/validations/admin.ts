@@ -1,3 +1,4 @@
+import { currentMarket } from "@/lib/market";
 import { z } from "zod";
 
 // Same rules as lib/validations/auth.ts's private normalizeEmail/emailRegex —
@@ -193,7 +194,7 @@ const optionalIsoDate = z
 // nullable but this input requires an actual number once submitted).
 export const setPlatformFeeSchema = z.object({
   unitAmountCents: z.number().int().min(0, "Amount cannot be negative"),
-  currency: z.string().trim().length(3).default("AUD"),
+  currency: z.string().trim().length(3).default(currentMarket().currency),
   billingProvider: z.enum(BILLING_PROVIDERS).default("STRIPE"),
   stripeCustomerId: z.string().trim().min(1).optional(),
   gocardlessCustomerId: z.string().trim().min(1).optional(),
@@ -212,7 +213,7 @@ export type SetPlatformFeeInput = z.infer<typeof setPlatformFeeSchema>;
 // constant by the caller.
 export const createAvatarStorageSubscriptionSchema = z.object({
   unitAmountCents: z.number().int().min(0).default(9900),
-  currency: z.string().trim().length(3).default("AUD"),
+  currency: z.string().trim().length(3).default(currentMarket().currency),
   billingProvider: z.enum(BILLING_PROVIDERS).default("STRIPE"),
   stripeCustomerId: z.string().trim().min(1).optional(),
   stripeSubscriptionId: z.string().trim().min(1).optional(),

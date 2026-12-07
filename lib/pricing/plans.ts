@@ -9,12 +9,16 @@
 // distinct price/avatar-count per 12-month vs 24-month commitment term —
 // keyed directly by the BillingTerm Prisma enum values so no translation
 // layer is needed between the pricing page, the checkout API, and the DB.
+// The Canadian site uses the same numbers in CAD (lib/market.ts); its Vercel
+// project points the STRIPE_*_PRICE_ID variables at CAD prices.
+import { formatPlanPrice } from "@/lib/format";
+
 export type BillingTermKey = "MONTHLY_12" | "MONTHLY_24";
 
 export const corporate = {
   name: "Corporate",
   tagline: "For large organizations using AI avatars across every department.",
-  priceDisplay: "$4,999 p/m",
+  priceDisplay: formatPlanPrice(499_900),
   priceCents: 499_900,
   features: [
     "Unlimited avatars",
@@ -24,7 +28,7 @@ export const corporate = {
   ],
 };
 
-// $99 AUD/month per avatar — same rate as STRIPE_AVATAR_STORAGE_PRICE_ID,
+// $99/month per avatar (AUD; the same number in CAD on the Canadian site) — same rate as STRIPE_AVATAR_STORAGE_PRICE_ID,
 // charged as a second line item (quantity = chosen avatar count) on the
 // same Stripe subscription as the platform fee below. See
 // app/api/stripe/checkout-session/route.ts and the guest equivalent.
@@ -35,13 +39,13 @@ export const AVATAR_STORAGE_MONTHLY_CENTS = 9900;
 // into this number. maxAvatars caps how many a buyer can select at
 // checkout for this plan/term.
 export const midMarketByTerm: Record<BillingTermKey, { maxAvatars: number; priceCents: number; priceDisplay: string }> = {
-  MONTHLY_12: { maxAvatars: 10, priceCents: 249_900, priceDisplay: "$2,499 p/m" },
-  MONTHLY_24: { maxAvatars: 5, priceCents: 149_900, priceDisplay: "$1,499 p/m" },
+  MONTHLY_12: { maxAvatars: 10, priceCents: 249_900, priceDisplay: formatPlanPrice(249_900) },
+  MONTHLY_24: { maxAvatars: 5, priceCents: 149_900, priceDisplay: formatPlanPrice(149_900) },
 };
 
 export const smallBusinessByTerm: Record<BillingTermKey, { maxAvatars: number; priceCents: number; priceDisplay: string }> = {
-  MONTHLY_12: { maxAvatars: 2, priceCents: 89_900, priceDisplay: "$899 p/m" },
-  MONTHLY_24: { maxAvatars: 3, priceCents: 49_900, priceDisplay: "$499 p/m" },
+  MONTHLY_12: { maxAvatars: 2, priceCents: 89_900, priceDisplay: formatPlanPrice(89_900) },
+  MONTHLY_24: { maxAvatars: 3, priceCents: 49_900, priceDisplay: formatPlanPrice(49_900) },
 };
 
 export const midMarket = {

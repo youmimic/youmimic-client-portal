@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Montserrat } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/providers/theme-provider";
+import { currentMarket } from "@/lib/market";
 import { SHARE_IMAGE, SITE_NAME, siteUrl } from "@/lib/seo";
 
 const montserrat = Montserrat({
@@ -14,7 +15,7 @@ const montserrat = Montserrat({
 // falls back to this one instead of the old "YouMimic Portal".
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),
-  title: "YouMimic | AI Video Avatars for Business Communication",
+  title: `${SITE_NAME} | AI Video Avatars for Business Communication`,
   description:
     "Turn one recording into unlimited video content. YouMimic builds photorealistic AI avatars and digital twins that deliver your message in 175+ languages, at scale.",
   applicationName: SITE_NAME,
@@ -36,7 +37,7 @@ export const metadata: Metadata = {
   openGraph: {
     siteName: SITE_NAME,
     type: "website",
-    locale: "en_AU",
+    locale: currentMarket().ogLocale,
     images: [SHARE_IMAGE],
   },
   twitter: { card: "summary_large_image", images: [SHARE_IMAGE.url] },

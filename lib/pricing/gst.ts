@@ -1,3 +1,4 @@
+import { currentMarket } from "@/lib/market";
 import { formatCents } from "@/lib/video-display";
 
 // Australian GST, 10%. Every listed price in lib/pricing/plans.ts is
@@ -15,4 +16,17 @@ export function gstBreakdownCents(totalCents: number): { baseCents: number; gstC
 export function formatGstBreakdown(totalCents: number): string {
   const { baseCents, gstCents } = gstBreakdownCents(totalCents);
   return `${formatCents(baseCents)} + ${formatCents(gstCents)} GST`;
+}
+
+// The breakdown to show next to a price, or null on a site that doesn't
+// charge GST (the Canadian site, where the price is the final price; see
+// lib/market.ts). Callers leave the GST line out entirely when null.
+export function gstNoteFor(totalCents: number): string | null {
+  return currentMarket().chargesGst ? formatGstBreakdown(totalCents) : null;
+}
+
+// The small line under each price on the public pricing page.
+export function pricingTaxLine(totalCents: number): string {
+  const note = gstNoteFor(totalCents);
+  return note ? `${note} incl.` : "No tax added at checkout";
 }

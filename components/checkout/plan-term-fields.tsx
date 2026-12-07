@@ -13,7 +13,7 @@ import { CardDescription } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { formatCurrencyCents } from "@/lib/format";
 import { AVATAR_STORAGE_MONTHLY_CENTS, TERM_LABEL, type BillingTermKey } from "@/lib/pricing/plans";
-import { formatGstBreakdown } from "@/lib/pricing/gst";
+import { gstNoteFor } from "@/lib/pricing/gst";
 import { CHECKOUT_PLANS, type CheckoutPlanKey } from "@/lib/checkout/plan-keys";
 
 export type { CheckoutPlanKey } from "@/lib/checkout/plan-keys";
@@ -92,6 +92,7 @@ export function PlanTermDetailFields({
 
   const avatarsCents = AVATAR_STORAGE_MONTHLY_CENTS * avatarCount;
   const totalCents = tier.priceCents + avatarsCents;
+  const gstNote = gstNoteFor(totalCents);
 
   return (
     <>
@@ -162,9 +163,9 @@ export function PlanTermDetailFields({
           <span className="text-sm font-semibold text-foreground">Total</span>
           <span className="text-lg font-semibold text-foreground">{formatCurrencyCents(totalCents)}/mo</span>
         </div>
-        <p className="text-right text-xs text-muted-foreground">
-          Includes GST: {formatGstBreakdown(totalCents)}
-        </p>
+        {gstNote ? (
+          <p className="text-right text-xs text-muted-foreground">Includes GST: {gstNote}</p>
+        ) : null}
       </div>
     </>
   );

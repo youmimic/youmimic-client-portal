@@ -1,5 +1,6 @@
 "use client";
 
+import { currentMarket } from "@/lib/market";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -28,7 +29,7 @@ type ActionState = { loading: boolean; error: string | null };
 const idle: ActionState = { loading: false, error: null };
 
 function formatAmount(cents: number, currency: string): string {
-  return new Intl.NumberFormat("en-AU", {
+  return new Intl.NumberFormat(currentMarket().numberLocale, {
     style: "currency",
     currency: currency.toUpperCase(),
     minimumFractionDigits: 2,
@@ -532,7 +533,7 @@ export function EnterpriseBillingBreakdownCard({
     try {
       await apiCall(`/api/admin/enterprises/${enterpriseId}/platform-fee`, "PUT", {
         unitAmountCents: cents,
-        currency: platformFee?.currency ?? "AUD",
+        currency: platformFee?.currency ?? currentMarket().currency,
         billingProvider: platformFee?.billingProvider ?? "STRIPE",
         creditsLimitMilliOverride: overrideMilli,
       });
@@ -587,7 +588,7 @@ export function EnterpriseBillingBreakdownCard({
     }
   }
 
-  const currency = platformFee?.currency ?? "AUD";
+  const currency = platformFee?.currency ?? currentMarket().currency;
   // Platform Fee is always monthly (Phase 1's manual entry has no interval
   // concept) — split by each avatar's own real billingInterval so a yearly
   // avatar subscription is never silently summed into a number labeled
@@ -761,7 +762,7 @@ export function EnterpriseBillingBreakdownCard({
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
-            <Label htmlFor="sub-amount">Monthly amount (AUD)</Label>
+            <Label htmlFor="sub-amount">Monthly amount ({currentMarket().currency})</Label>
             <Input
               id="sub-amount"
               type="number"

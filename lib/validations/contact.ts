@@ -1,3 +1,4 @@
+import { currentMarket } from "@/lib/market";
 import { z } from "zod";
 
 const emailRegex =
@@ -39,7 +40,7 @@ export const contactSchema = z.object({
       message: "Phone number is required",
     })
     .refine((value) => value.startsWith("+"), {
-      message: "Include your country code (e.g. +61 4XX XXX XXX)",
+      message: `Include your country code (e.g. ${currentMarket().phoneExample})`,
     })
     .refine((value) => /^\+[0-9\s\-().]{6,20}$/.test(value), {
       message: "Enter a valid phone number",

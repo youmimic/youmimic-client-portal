@@ -34,7 +34,7 @@ export function CheckoutReminder7dEmail({
           margin: 0,
         }}
       >
-        Your details are saved — {planLabel} at {priceDisplay} (includes GST: {gstBreakdown}).
+        Your details are saved — {planLabel} at {priceDisplay}{gstBreakdown ? ` (includes GST: ${gstBreakdown})` : ""}.
         This is the last reminder we&apos;ll send. If we don&apos;t hear from you, we&apos;ll
         remove your saved details 30 days after you started checkout.
       </Text>

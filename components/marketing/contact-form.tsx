@@ -1,5 +1,6 @@
 "use client";
 
+import { currentMarket } from "@/lib/market";
 import { useState } from "react";
 import { X, CheckCircle2 } from "lucide-react";
 import { useForm } from "react-hook-form";
@@ -194,7 +195,7 @@ export function ContactForm() {
                     <Input
                       type="tel"
                       autoComplete="tel"
-                      placeholder="+61 4XX XXX XXX"
+                      placeholder={currentMarket().phoneExample}
                       {...field}
                     />
                   </FormControl>

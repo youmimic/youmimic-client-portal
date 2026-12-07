@@ -1,3 +1,4 @@
+import { currentMarket } from "@/lib/market";
 import { notFound } from "next/navigation";
 import { auth } from "@/auth";
 import prisma from "@/lib/prisma";
@@ -7,7 +8,7 @@ import { fetchMrr } from "@/lib/stripe/mrr";
 
 function formatMrr(result: Awaited<ReturnType<typeof fetchMrr>>): string {
   if (!result.ok) return "Unavailable";
-  return new Intl.NumberFormat("en-AU", {
+  return new Intl.NumberFormat(currentMarket().numberLocale, {
     style: "currency",
     currency: result.currency.toUpperCase(),
     maximumFractionDigits: 0,

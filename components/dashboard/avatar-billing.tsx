@@ -1,11 +1,12 @@
 "use client";
 
+import { currentMarket } from "@/lib/market";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 
 function formatAmount(cents: number, currency: string): string {
-  return new Intl.NumberFormat("en-AU", {
+  return new Intl.NumberFormat(currentMarket().numberLocale, {
     style: "currency",
     currency: currency.toUpperCase(),
     minimumFractionDigits: 2,
@@ -64,7 +65,7 @@ export function AvatarBillingBreakdown({
   const [errorFor, setErrorFor] = useState<{ id: string; message: string } | null>(null);
 
   const selfServe = provisioningMode === "SELF_SERVE";
-  const currency = platformFee?.currency ?? avatars[0]?.subscription?.currency ?? "AUD";
+  const currency = platformFee?.currency ?? avatars[0]?.subscription?.currency ?? currentMarket().currency;
   const totalCents =
     (platformFee?.unitAmountCents ?? 0) +
     avatars.reduce((sum, a) => {

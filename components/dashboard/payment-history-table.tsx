@@ -1,3 +1,4 @@
+import { currentMarket } from "@/lib/market";
 import { Building2 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { PaymentStatusBadge } from "@/components/billing/status-badges";
@@ -6,7 +7,7 @@ import { formatDate } from "@/lib/format";
 
 
 function formatAmount(amount: number, currency: string): string {
-  return new Intl.NumberFormat("en-AU", {
+  return new Intl.NumberFormat(currentMarket().numberLocale, {
     style: "currency",
     currency: currency.toUpperCase(),
     minimumFractionDigits: 2,
