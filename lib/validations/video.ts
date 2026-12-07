@@ -43,7 +43,7 @@ export const generateVideoSchema = z
     backgroundAdjust: backgroundAdjustSchema.optional(),
   })
   .refine((data) => data.resolution !== "4k" || data.engine === "avatar_iii", {
-    message: "4K is only available on Avatar III",
+    message: "4K is only available with Standard quality",
     path: ["resolution"],
   });
 

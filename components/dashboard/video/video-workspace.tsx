@@ -605,11 +605,11 @@ export function VideoWorkspace({
                     value={resolution ?? "default"}
                     onChange={(v) => setResolution(v === "default" ? null : v)}
                     options={[
-                      { value: "default", label: "Standard", hint: "Provider default" },
+                      { value: "default", label: "Default" },
                       ...VIDEO_RESOLUTIONS.filter((r) => r !== "4k" || engine === "avatar_iii").map((r) => ({
                         value: r,
                         label: r === "4k" ? "4K" : r,
-                        hint: r === "4k" ? "Avatar III only" : undefined,
+                        hint: r === "4k" ? "Standard quality only" : undefined,
                       })),
                     ]}
                   />
@@ -657,8 +657,8 @@ export function VideoWorkspace({
                 }
               />
               <ReviewRow label="Format" value={ASPECT_RATIO_LABEL[aspectRatio] ?? aspectRatio} />
-              <ReviewRow label="Resolution" value={resolution ?? "Standard"} />
-              <ReviewRow label="Engine" value={ENGINE_LABEL[engine.toUpperCase() as VideoEngineValue]} />
+              <ReviewRow label="Resolution" value={resolution ?? "Default"} />
+              <ReviewRow label="Quality" value={ENGINE_LABEL[engine.toUpperCase() as VideoEngineValue]} />
             </dl>
 
             <div className="space-y-1.5 rounded-lg bg-muted/60 p-3 text-sm">

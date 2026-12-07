@@ -307,14 +307,14 @@ export function GenerationPanel({
             />
             <Row
               label="Resolution"
-              value={resolution === "4k" ? "4K" : (resolution ?? "Standard")}
+              value={resolution === "4k" ? "4K" : (resolution ?? "Default")}
               onClick={() => {
                 setConfirmOpen(false);
                 onJumpToSetting("resolution");
               }}
             />
             <Row
-              label="Rendering engine"
+              label="Quality"
               value={ENGINE_LABEL[engine]}
               onClick={() => {
                 setConfirmOpen(false);

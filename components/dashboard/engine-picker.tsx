@@ -1,6 +1,7 @@
 "use client";
 
 import type { HeyGenEngine } from "@/lib/heygen";
+import { ENGINE_LABEL } from "@/lib/video-display";
 
 // Cost figures are display-only copy, kept in sync by hand with
 // lib/heygen/pricing.ts's ENGINE_RATE_USD_PER_SECOND — not imported
@@ -14,11 +15,11 @@ const ENGINE_OPTIONS: {
   description: string;
   descriptionWithCost: string;
 }[] = [
-  { value: "avatar_iii", label: "Avatar III", description: "Lower cost", descriptionWithCost: "Lower cost — $0.012/sec" },
-  { value: "avatar_iv", label: "Avatar IV", description: "Balanced quality", descriptionWithCost: "Balanced quality — $0.0667/sec" },
+  { value: "avatar_iii", label: ENGINE_LABEL.AVATAR_III, description: "Lower cost", descriptionWithCost: "Lower cost — $0.012/sec" },
+  { value: "avatar_iv", label: ENGINE_LABEL.AVATAR_IV, description: "Balanced quality", descriptionWithCost: "Balanced quality — $0.0667/sec" },
   {
     value: "avatar_v",
-    label: "Avatar V",
+    label: ENGINE_LABEL.AVATAR_V,
     description: "Highest fidelity, most natural motion",
     descriptionWithCost: "Highest fidelity, most natural motion — $0.0667/sec",
   },
@@ -35,7 +36,7 @@ export function EnginePicker({
 }) {
   return (
     <div className="space-y-2">
-      <p className="text-sm font-medium">Choose a rendering engine</p>
+      <p className="text-sm font-medium">Choose a quality</p>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         {ENGINE_OPTIONS.map((opt) => {
           const selected = opt.value === value;

@@ -301,7 +301,7 @@ export function FinalView({
               <Detail label="Created" value={formatDateTime(video.createdAt)} />
               {video.completedAt && <Detail label="Finished" value={formatDateTime(video.completedAt)} />}
               <Detail label="Format" value={ASPECT_RATIO_LABEL[project.aspectRatio] ?? project.aspectRatio} />
-              <Detail label="Resolution" value={project.resolution ?? "Standard"} />
+              <Detail label="Resolution" value={project.resolution ?? "Default"} />
               {video.durationSeconds != null && <Detail label="Length" value={formatDuration(video.durationSeconds)} />}
               {canViewCost && video.estimatedCostCents != null && (
                 <Detail label="Estimated cost" value={`~${formatCents(video.estimatedCostCents)}`} />

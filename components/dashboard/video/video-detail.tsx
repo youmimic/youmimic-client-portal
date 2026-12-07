@@ -476,10 +476,10 @@ export function VideoDetail({
               <DetailRow label="Avatar" value={video.avatarName ?? "None (slides only)"} />
               <DetailRow label="Created" value={formatDateTime(video.createdAt)} />
               {video.completedAt && <DetailRow label="Finished" value={formatDateTime(video.completedAt)} />}
-              <DetailRow label="Format" value={video.aspectRatio ? (ASPECT_RATIO_LABEL[video.aspectRatio] ?? video.aspectRatio) : "Standard"} />
-              <DetailRow label="Resolution" value={video.resolution ?? "Standard"} />
+              <DetailRow label="Format" value={video.aspectRatio ? (ASPECT_RATIO_LABEL[video.aspectRatio] ?? video.aspectRatio) : "Default"} />
+              <DetailRow label="Resolution" value={video.resolution ?? "Default"} />
               <DetailRow label="Voice" value={video.voiceName ?? "Avatar's own voice"} />
-              <DetailRow label="Engine" value={ENGINE_LABEL[video.engine]} />
+              <DetailRow label="Quality" value={ENGINE_LABEL[video.engine]} />
               {video.durationSeconds != null && <DetailRow label="Length" value={formatDuration(video.durationSeconds)} />}
               {canViewCost && video.estimatedCostCents != null && (
                 <DetailRow label="Estimated cost" value={`~${formatCents(video.estimatedCostCents)}`} />
