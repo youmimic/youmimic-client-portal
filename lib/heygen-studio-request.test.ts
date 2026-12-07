@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 // The exact studio request body for avatar scenes. The background shape is
 // the one verified with real renders on 2026-11-26 (photo and video).
-import { createHeyGenStudioVideo } from "@/lib/heygen";
+import { createHeyGenStudioVideo, createHeyGenVideo } from "@/lib/heygen";
 
 function captureBody() {
   const fetchMock = vi.fn(async () => new Response(JSON.stringify({ data: { video_id: "v1" } }), { status: 200 }));
@@ -43,5 +43,27 @@ describe("studio avatar scene request", () => {
     const input = body().scenes[0].input;
     expect("remove_background" in input).toBe(false);
     expect("background" in input).toBe(false);
+  });
+});
+
+describe("subtitle files", () => {
+  // Verified 2026-12-04: { file_format: "srt" } without a style returns a
+  // subtitle_url and leaves the video clean; with style "default" captions
+  // are also burned into a separate captioned copy.
+  it("asks for the .srt on every studio video, and burns captions in only when switched on", async () => {
+    let body = captureBody();
+    await createHeyGenStudioVideo({ engine: "avatar_iii", scenes: [{ kind: "avatar", avatarId: "look1", script: "Hi.", voiceId: "v" }] });
+    expect(body().caption).toEqual({ file_format: "srt" });
+
+    vi.unstubAllGlobals();
+    body = captureBody();
+    await createHeyGenStudioVideo({ engine: "avatar_iii", captions: true, scenes: [{ kind: "avatar", avatarId: "look1", script: "Hi.", voiceId: "v" }] });
+    expect(body().caption).toEqual({ file_format: "srt", style: "default" });
+  });
+
+  it("asks for the .srt on single avatar videos too", async () => {
+    const body = captureBody();
+    await createHeyGenVideo({ avatarId: "look1", script: "Hi.", voiceId: "v", engine: "avatar_iii" });
+    expect(body().caption).toEqual({ file_format: "srt" });
   });
 });
