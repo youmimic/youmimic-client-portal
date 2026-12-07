@@ -16,6 +16,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { CropAndDownloadButton } from "@/components/dashboard/video/crop-dialog";
+import { SubtitlesButton } from "@/components/dashboard/video/subtitles-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -66,11 +67,13 @@ export type VideoDetailData = {
   voiceId: string | null;
   voiceName: string | null;
   avatarLookId: string | null;
-  // Set when this render came from a multi-scene project. Present even for
-  // the project's own current render (the page redirects that case into
-  // the live editor instead — see app/(dashboard)/dashboard/videos/[id]/page.tsx)
-  // so this is only ever non-null here for an earlier, now-historical render.
-  project: { id: string; title: string } | null;
+  // Set when this render came from a multi-scene project. The project's
+  // current render normally redirects into the editor instead (see
+  // app/(dashboard)/dashboard/videos/[id]/page.tsx), so isCurrent is only
+  // true here when the editor is closed to this person (no active
+  // subscription: canOpen false). currentHref is where "View current
+  // version" goes: the editor, or the latest render's own page.
+  project: { id: string; title: string; isCurrent: boolean; canOpen: boolean; currentHref: string } | null;
 };
 
 export type RelatedVideo = {
@@ -271,13 +274,24 @@ export function VideoDetail({
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="space-y-4">
-        {video.project && (
+        {video.project?.isCurrent && (
+          <p className="flex flex-wrap items-center gap-2 rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
+            <span>
+              From the project <span className="font-medium text-foreground">{video.project.title}</span>. You can watch
+              and download it. To edit the project or make a new version, renew your subscription.
+            </span>
+            <Link href="/dashboard/billing" className="font-medium text-primary underline underline-offset-2 hover:no-underline">
+              Renew
+            </Link>
+          </p>
+        )}
+        {video.project && !video.project.isCurrent && (
           <p className="flex flex-wrap items-center gap-2 rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
             <span>
               An earlier render from the project <span className="font-medium text-foreground">{video.project.title}</span>.
               Editing and generating again there won&apos;t change this one.
             </span>
-            <Link href={`/dashboard/videos/projects/${video.project.id}`} className="font-medium text-primary underline underline-offset-2 hover:no-underline">
+            <Link href={video.project.currentHref} className="font-medium text-primary underline underline-offset-2 hover:no-underline">
               View current version
             </Link>
           </p>
@@ -397,6 +411,7 @@ export function VideoDetail({
               captions={showCaptions && !!video.captionedVideoUrl}
             />
           )}
+          {video.status === "COMPLETED" && <SubtitlesButton videoId={video.id} />}
           {/* Regenerate/duplicate-and-edit both assume a single-scene video
               (they post to the avatar-studio generate-video endpoint) — wrong
               for a project render, which must go through the project's own

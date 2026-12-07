@@ -228,9 +228,18 @@ export async function createHeyGenVideo(params: {
       ...(params.aspectRatio ? { aspect_ratio: params.aspectRatio } : {}),
       ...withResolution(resolutionFor(params.engine, params.resolution, false)),
       ...(params.voiceLocale ? { voice_settings: { locale: params.voiceLocale } } : {}),
+      caption: SUBTITLES_ONLY,
     }),
   });
 }
+
+// Every video asks for its subtitle file (.srt, returned as subtitle_url).
+// Without a style nothing is burned into the picture and no captioned copy is
+// made: verified with a real render on 2026-12-04 (Neil L03, subtitle_url
+// returned, no captioned_video_url, plain frame clean), and the studio shape
+// passed validation the same day. Without any caption field, HeyGen returns
+// no subtitle file at all, despite its docs.
+const SUBTITLES_ONLY = { file_format: "srt" } as const;
 
 // A short transparent clip of one look, for its cut-out preview. Verified
 // live (2026-11-26, Neil L04 digital twin and a photo-avatar look): type
@@ -403,7 +412,8 @@ export async function createHeyGenStudioVideo(params: {
         ...(params.title ? { title: params.title } : {}),
         ...(params.aspectRatio ? { aspect_ratio: params.aspectRatio } : {}),
         ...withResolution(resolutionFor(params.engine, params.resolution, true)),
-        ...(params.captions ? { caption: { file_format: "srt", style: "default" } } : {}),
+        // Burned-in captions only when asked for; the .srt either way.
+        caption: params.captions ? { file_format: "srt", style: "default" } : SUBTITLES_ONLY,
         ...(params.watermarkUrl
           ? {
               watermark: {
