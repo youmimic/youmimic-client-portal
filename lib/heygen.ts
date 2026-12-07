@@ -162,7 +162,36 @@ export async function getHeyGenVideoStatus(videoId: string): Promise<HeyGenVideo
 // Avatar Studio v1 is script-only). Returns a video_id synchronously —
 // HeyGen has no separate "queued" state, the job starts processing
 // immediately.
-export type HeyGenEngine = "avatar_iii" | "avatar_iv" | "avatar_v";
+// The app's own engine values (lowercase versions of the VideoEngine enum).
+// Avatar III/IV/V are also HeyGen's names; Avatar 6 is sent to HeyGen as
+// "heygen-avatar-6" / "heygen-avatar-6-turbo" (see heygenEngineType).
+export type HeyGenEngine = "avatar_iii" | "avatar_iv" | "avatar_v" | "avatar_6" | "avatar_6_turbo";
+
+export function isAvatar6(engine: HeyGenEngine): boolean {
+  return engine === "avatar_6" || engine === "avatar_6_turbo";
+}
+
+// The engine.type HeyGen expects.
+export function heygenEngineType(engine: HeyGenEngine): string {
+  if (engine === "avatar_6") return "heygen-avatar-6";
+  if (engine === "avatar_6_turbo") return "heygen-avatar-6-turbo";
+  return engine;
+}
+
+// Avatar 6 only renders at 1080p or 2K (checked live 2026-12-05: 720p and
+// 4K are rejected with "Avatar 6 supports 1080p or 2k resolution"), and only
+// 1080p in a studio (project) video. Anything else is sent as 1080p, so a
+// stale setting can't make HeyGen reject the job.
+function resolutionFor(engine: HeyGenEngine, resolution: string | undefined, studio: boolean): string | undefined {
+  if (!isAvatar6(engine)) return resolution;
+  if (!studio && resolution === "2k") return resolution;
+  return "1080p";
+}
+
+function withResolution(resolution: string | undefined) {
+  return resolution ? { resolution } : {};
+}
+
 export type HeyGenWatermarkPosition = "top_left" | "top_right" | "bottom_left" | "bottom_right";
 
 export async function createHeyGenVideo(params: {
@@ -193,11 +222,11 @@ export async function createHeyGenVideo(params: {
       // "Input should be a valid dictionary or object to extract fields
       // from", and an empty object confirms "type" as the discriminator
       // field ("Unable to extract tag using discriminator 'type'").
-      engine: { type: params.engine },
+      engine: { type: heygenEngineType(params.engine) },
       ...(params.callbackUrl ? { callback_url: params.callbackUrl } : {}),
       ...(params.title ? { title: params.title } : {}),
       ...(params.aspectRatio ? { aspect_ratio: params.aspectRatio } : {}),
-      ...(params.resolution ? { resolution: params.resolution } : {}),
+      ...withResolution(resolutionFor(params.engine, params.resolution, false)),
       ...(params.voiceLocale ? { voice_settings: { locale: params.voiceLocale } } : {}),
       caption: SUBTITLES_ONLY,
     }),
@@ -315,7 +344,7 @@ function toStudioScene(scene: HeyGenStudioScene, engine: HeyGenEngine) {
         avatar_id: scene.avatarId,
         script: scene.script,
         voice_id: scene.voiceId,
-        engine: { type: engine },
+        engine: { type: heygenEngineType(engine) },
         ...(scene.background
           ? { remove_background: true, background: { type: scene.background.kind, source: { type: "url", url: scene.background.url } } }
           : scene.backgroundColor
@@ -382,7 +411,7 @@ export async function createHeyGenStudioVideo(params: {
         ...(params.callbackUrl ? { callback_url: params.callbackUrl } : {}),
         ...(params.title ? { title: params.title } : {}),
         ...(params.aspectRatio ? { aspect_ratio: params.aspectRatio } : {}),
-        ...(params.resolution ? { resolution: params.resolution } : {}),
+        ...withResolution(resolutionFor(params.engine, params.resolution, true)),
         // Burned-in captions only when asked for; the .srt either way.
         caption: params.captions ? { file_format: "srt", style: "default" } : SUBTITLES_ONLY,
         ...(params.watermarkUrl

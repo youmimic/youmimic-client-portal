@@ -10,7 +10,7 @@ import type { SettingTarget } from "@/components/dashboard/project/generation-pa
 import { EnginePicker } from "@/components/dashboard/engine-picker";
 import { VoicePicker, type SelectedVoice } from "@/components/dashboard/video/voice-picker";
 import type { HeyGenEngine } from "@/lib/heygen";
-import { VIDEO_ASPECT_RATIOS, VIDEO_RESOLUTIONS } from "@/lib/validations/video";
+import { VIDEO_ASPECT_RATIOS, VIDEO_RESOLUTIONS, resolutionAllowed } from "@/lib/validations/video";
 import type { AvatarOption, ProjectDefaults } from "@/lib/projects/rules";
 import { ASPECT_RATIO_LABEL, avatarVoiceShortcuts } from "@/lib/video-display";
 import type { OverlayPosition, OverlaySize } from "@/lib/projects/overlay/composition";
@@ -383,7 +383,7 @@ export function VideoSettingsPanel({
                 </p>
                 <div role="group" aria-labelledby="project-resolution" className="grid grid-cols-3 gap-2">
                   {[null, ...VIDEO_RESOLUTIONS]
-                    .filter((r) => r !== "4k" || engine === "avatar_iii")
+                    .filter((r) => r === null || resolutionAllowed(engine, r))
                     .map((r) => (
                       <button
                         key={r ?? "default"}
@@ -402,9 +402,9 @@ export function VideoSettingsPanel({
                 <EnginePicker
                   value={engine}
                   onChange={(e) => {
-                    // 4K is only available on Avatar III (lib/heygen/pricing.ts),
-                    // so clear it when switching away.
-                    onProjectChange(e !== "avatar_iii" && resolution === "4k" ? { engine: e, resolution: null } : { engine: e });
+                    // 4K is Standard only and Pro/Ultra (Avatar 6) are 1080p
+                    // only, so clear a resolution the new engine can't render.
+                    onProjectChange(resolution && !resolutionAllowed(e, resolution) ? { engine: e, resolution: null } : { engine: e });
                   }}
                   canViewCost={canViewCost}
                 />

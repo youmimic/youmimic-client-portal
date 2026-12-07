@@ -7,7 +7,7 @@ import { estimatedCostCents } from "@/lib/heygen/pricing";
 // videos list, so labels and estimates stay identical everywhere.
 
 export type VideoStatus = "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED";
-export type VideoEngineValue = "AVATAR_III" | "AVATAR_IV" | "AVATAR_V";
+export type VideoEngineValue = VideoEngine;
 
 export const STATUS_LABEL: Record<VideoStatus, string> = {
   PENDING: "Queued",
@@ -18,10 +18,14 @@ export const STATUS_LABEL: Record<VideoStatus, string> = {
 
 // What clients see for each engine. The stored values (and what we send the
 // provider) keep the provider's model names; clients see quality tiers.
+// Since 2026-12-05 Pro and Ultra are Avatar 6 (Turbo and full); the older
+// Avatar IV and V stay available under "More options" as the Classic tiers.
 export const ENGINE_LABEL: Record<VideoEngineValue, string> = {
   AVATAR_III: "Standard",
-  AVATAR_IV: "Pro",
-  AVATAR_V: "Ultra",
+  AVATAR_6_TURBO: "Pro",
+  AVATAR_6: "Ultra",
+  AVATAR_IV: "Classic Pro",
+  AVATAR_V: "Classic Ultra",
 };
 
 export const ASPECT_RATIO_LABEL: Record<string, string> = {
@@ -89,13 +93,15 @@ export function estimateGeneration(
 
 // How long a render usually takes, fitted on real production renders
 // (2026-11-30, 54 Avatar III videos): about 135 s of start-up plus 1.76 s per
-// second of video. Slower engines and 4K are scaled up (little data yet).
+// second of video. Slower engines and 4K are scaled up (little data yet;
+// Avatar 6 from single 3 s test clips on 2026-12-05: about 170 s, Turbo
+// about 150 s, Avatar IV about 470 s).
 // Only used for the *estimated* progress bar: the provider reports no
 // progress of its own (just pending/processing/completed/failed), and real
 // times vary a lot (1 to 9 minutes for short videos).
 const RENDER_BASE_SECONDS = 135;
 const RENDER_SECONDS_PER_VIDEO_SECOND = 1.76;
-const ENGINE_RENDER_FACTOR: Record<VideoEngineValue, number> = { AVATAR_III: 1, AVATAR_IV: 3, AVATAR_V: 1.5 };
+const ENGINE_RENDER_FACTOR: Record<VideoEngineValue, number> = { AVATAR_III: 1, AVATAR_IV: 3, AVATAR_V: 1.5, AVATAR_6: 1.25, AVATAR_6_TURBO: 1.1 };
 
 export function expectedRenderSeconds(script: string, engine: VideoEngineValue, resolution?: string | null): number {
   const videoSeconds = estimateDurationSeconds(script);

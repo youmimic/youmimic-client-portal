@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { ENGINE_LABEL } from "@/lib/video-display";
+import { ENGINE_LABEL, type VideoEngineValue } from "@/lib/video-display";
 
 type ActionState = { loading: "status" | "url" | "delete" | null; error: string | null };
 const idle: ActionState = { loading: null, error: null };
@@ -13,7 +13,7 @@ export type GeneratedVideoData = {
   id: string;
   script: string;
   status: "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED";
-  engine: "AVATAR_III" | "AVATAR_IV" | "AVATAR_V";
+  engine: VideoEngineValue;
   videoUrl: string | null;
   thumbnailUrl: string | null;
   errorMessage: string | null;

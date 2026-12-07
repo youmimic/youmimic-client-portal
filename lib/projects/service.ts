@@ -89,7 +89,7 @@ export type ProjectView = {
   status: VideoProjectStatus;
   aspectRatio: string;
   resolution: string | null;
-  engine: "AVATAR_III" | "AVATAR_IV" | "AVATAR_V";
+  engine: VideoEngine;
   captionsEnabled: boolean;
   watermarkUrl: string | null;
   watermarkPosition: "TOP_LEFT" | "TOP_RIGHT" | "BOTTOM_LEFT" | "BOTTOM_RIGHT";
