@@ -1023,6 +1023,12 @@ model GeneratedVideo {
   // later. Stored in cents matching Payment.amount's existing convention.
   durationSeconds    Float?
   estimatedCostCents Int?
+  // What HeyGen actually charged, in cents (fractions kept), read from its
+  // request log after the video finishes (lib/heygen/actual-cost.ts). For an
+  // avatar-on-slides video it is every scene clip plus the HyperFrames render.
+  // Null until found. costCheckedAt is the last time we looked.
+  actualCostCents    Float?
+  costCheckedAt      DateTime?
 
   // Last Heygen-Event-Id whose processing actually completed successfully —
   // HeyGen's docs name this the *primary* replay/redelivery defense (the

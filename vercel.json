@@ -15,6 +15,10 @@
     {
       "path": "/api/internal/videos/overlay",
       "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/internal/videos/actual-cost",
+      "schedule": "*/15 * * * *"
     }
   ]
 }

@@ -14,7 +14,6 @@ import { MarkPulseLoader } from "@/components/dashboard/video/generating-indicat
 import {
   ASPECT_RATIO_LABEL,
   ENGINE_LABEL,
-  formatCents,
   formatDateTime,
   formatDuration,
   isInProgress,
@@ -205,8 +204,6 @@ export function VideoCard({ v, canViewCost }: { v: LibraryVideo; canViewCost: bo
             ` · ${ASPECT_RATIO_LABEL[v.aspectRatio]?.split(" ")[0] ?? v.aspectRatio}`}
           {v.durationSeconds != null &&
             ` · ${formatDuration(v.durationSeconds)}`}
-          {canViewCost && v.estimatedCostCents != null &&
-            ` · ~${formatCents(v.estimatedCostCents)}`}
         </p>
         {v.status === "FAILED" && (
           <p className="line-clamp-2 text-xs text-destructive">

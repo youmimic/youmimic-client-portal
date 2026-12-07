@@ -166,3 +166,9 @@ export function canViewAnalytics(role: AdminRoleValue): boolean {
 export function canManageContent(role: AdminRoleValue): boolean {
   return hasMinRole(role, "ADMIN");
 }
+
+// Video costs report (/admin/costs) — read-only, billing-scoped (what HeyGen
+// charges us per video), so BILLING_ADMIN minimum like canViewSubscriptions.
+export function canViewVideoCosts(role: AdminRoleValue): boolean {
+  return hasMinRole(role, "BILLING_ADMIN");
+}

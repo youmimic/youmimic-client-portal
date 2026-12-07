@@ -13,6 +13,7 @@ import {
   FileText,
   LayoutDashboard,
   Menu,
+  Receipt,
   ShieldCheck,
   UserCircle2,
   Users,
@@ -32,6 +33,7 @@ const navItems = [
   { href: "/admin/avatars", label: "Avatars", icon: UserCircle2, exact: false },
   { href: "/admin/bookings", label: "Bookings", icon: CalendarDays, exact: false },
   { href: "/admin/subscriptions", label: "Subscriptions", icon: CreditCard, exact: false },
+  { href: "/admin/costs", label: "Video costs", icon: Receipt, exact: false },
   { href: "/admin/activity", label: "Activity", icon: Activity, exact: false },
   { href: "/admin/analytics", label: "Analytics", icon: BarChart3, exact: false },
   // /admin/studio (Sanity Studio) lives outside the app/(admin) route group
