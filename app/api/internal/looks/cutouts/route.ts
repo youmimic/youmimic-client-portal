@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { processCutoutQueue } from "@/lib/backgrounds/cutouts";
 
-// Cron-triggered every 10 minutes (vercel.json; the project is on Vercel Pro,
-// which allows that). Works through the cut-out queue: collects finished
+// Cron-triggered hourly, on the hour, with the other frequent jobs, so they
+// wake the Neon database once an hour between them (vercel.json). Works through the cut-out queue: collects finished
 // transparent clips and starts a few queued ones (lib/backgrounds/cutouts.ts).
 // Vercel invokes crons with GET plus "Authorization: Bearer <CRON_SECRET>";
 // POST is kept for manual authenticated calls.

@@ -32,7 +32,7 @@ export default async function AdminVideoCostsPage({ searchParams }: { searchPara
           <h1 className="text-2xl font-semibold">Video costs</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             What finished videos cost us in HeyGen charges, since {formatShortDate(report.since)}. Charges are read from
-            HeyGen every 15 minutes; until then a video shows our estimate, marked with ~.
+            HeyGen once an hour; until then a video shows our estimate, marked with ~.
           </p>
         </div>
         <div className="flex gap-1" role="group" aria-label="Period">

@@ -43,7 +43,7 @@ import {
 // clips plus one HyperFrames render, about $0.13 in total).
 //
 // advanceOverlayVideo is safe to call any number of times: the clip webhook
-// calls it straight away, and the per-minute cron (api/internal/videos/
+// calls it straight away, and the hourly cron (api/internal/videos/
 // overlay) is the backstop and the only thing that polls the HyperFrames
 // render, whose webhook format isn't documented.
 

@@ -1,6 +1,10 @@
 # HANDOFF.md
 
-## Session: Quality tiers, Avatar 6, real HeyGen costs — 2026-12-05 (latest)
+## Session: Neon compute, hourly jobs — 2026-12-14 (latest)
+
+Branch `fix/neon-compute-crons`, no migration. The production Neon project (free plan, 100 CU-hours a month) had used 82 CU-hours by 14 December: exactly the smallest compute (0.25 CU) awake 24/7 since 1 December, when PR #7 added a per-minute cron. Neon only sleeps after 5 idle minutes, so any job more frequent than that keeps it awake. `videos/overlay`, `looks/cutouts` and `videos/actual-cost` now all run hourly on the hour (`0 * * * *`), so they wake the database together, about 24 short wakes a day. Effect: a finished avatar-on-slides render can wait up to an hour to be collected (clips still advance straight away through the HeyGen webhook); cut-outs and actual costs appear later. All timeouts only apply to unfinished work, so hourly checks don't cause false failures. Admin texts updated. The Canadian Neon project will run the same jobs. Paid Neon plan costs being worked out for Neil. Detail in `updates/2026-12-14-neon-compute-crons.md`.
+
+## Session: Quality tiers, Avatar 6, real HeyGen costs — 2026-12-05
 
 Three stacked branches, none merged yet: `feature/subtitle-download` (.srt download, no migration), `feature/quality-names` (clients see Standard / Pro / Ultra instead of Avatar III / IV / V, no migration), and `feature/avatar-6` on top of quality-names. Avatar 6 needs migration `20261205120000_avatar_6_engines` (two enum values, applied to the dev branch only). New lineup: Standard = Avatar III, Pro = Avatar 6 Turbo, Ultra = Avatar 6, with Avatar IV and V under "More options" as Classic Pro / Classic Ultra. Avatar 6 is 1080p only here (HeyGen rejects 720p/4K; 2K not offered yet). Credits per tier unchanged. USD rates re-measured from HeyGen's request log (`GET /v3/requests`, job id = video id, `-general` suffix for Avatar III/studio jobs): Avatar V costs about $0.12/s, not $0.0667. All 109 looks support Avatar 6. Then `feature/actual-cost` (on top of avatar-6, migration `20261205130000_video_actual_cost`): a 15-minute cron records HeyGen's real charge on each finished video (backfills 89 days), shown on the new admin page /admin/costs; the client dashboard no longer shows costs. Detail in `updates/2026-12-05-avatar-6.md` and `updates/2026-12-05-actual-cost.md`.
 

@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { recordActualCosts } from "@/lib/heygen/actual-cost";
 
-// Cron-triggered every 15 minutes (vercel.json). Records what HeyGen actually
+// Cron-triggered hourly, on the hour (vercel.json; kept hourly so the Neon
+// database can sleep). Records what HeyGen actually
 // charged for finished videos (lib/heygen/actual-cost.ts). Vercel invokes
 // crons with GET plus "Authorization: Bearer <CRON_SECRET>"; POST is kept for
 // manual authenticated calls.

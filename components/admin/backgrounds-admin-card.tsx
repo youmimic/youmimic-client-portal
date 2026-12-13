@@ -84,7 +84,7 @@ export function BackgroundsAdminCard({ canManage }: { canManage: boolean }) {
       setNotice(
         json.queued === 0
           ? "Every ready look already has a cut-out or is in the queue."
-          : `Queued ${json.queued} ${json.queued === 1 ? "look" : "looks"}. They're made about 10 at a time, every 10 minutes.`,
+          : `Queued ${json.queued} ${json.queued === 1 ? "look" : "looks"}. They're made about 10 at a time, once an hour.`,
       );
     } catch {
       setError("Couldn't queue the looks. Try again.");
