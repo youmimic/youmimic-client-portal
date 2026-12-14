@@ -48,7 +48,12 @@ export default function ForgotPasswordForm() {
       });
 
       if (!res.ok) {
-        setFormError("Something went wrong. Please try again.");
+        const data: { error?: string } = await res.json().catch(() => ({}));
+        setFormError(
+          res.status === 429
+            ? (data.error ?? "Too many requests. Please wait a few minutes and try again.")
+            : "Something went wrong. Please try again.",
+        );
         return;
       }
 

@@ -35,8 +35,9 @@ export type Market = {
   offices: { city: string; address: string }[];
   abn: string | null;
   // The Terms of Business and Privacy Policy every signup, invite, checkout
-  // and re-acceptance shows. The Canadian files go in public/ca/ (supplied by
-  // Neil); the site must not launch until they exist.
+  // and re-acceptance shows. public/ca/ holds copies of the Australian files
+  // for now (owner's decision, 2026-12-14); Neil's Canadian versions replace
+  // them under the same names, with no code change.
   legalDocs: { terms: string; privacy: string };
   // The privacy law we name on the AI Ethics page and at checkout, or null
   // to point to the Privacy Policy only.

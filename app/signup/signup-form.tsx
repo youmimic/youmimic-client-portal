@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { LegalAcceptanceField } from "@/components/legal/legal-acceptance-field";
+import { ResendVerificationButton } from "@/components/auth/resend-verification-button";
 
 const signupFormSchema = confirmPasswordSchema.superRefine((data, ctx) => {
     if (data.password !== data.confirmPassword) {
@@ -55,6 +56,8 @@ type RegisterResponse = {
   error?: string;
   fieldErrors?: Record<string, string[] | undefined>;
   message?: string;
+  verificationEmailSent?: boolean;
+  accountVerified?: boolean;
 };
 
 const KNOWN_FIELD_KEYS = new Set<keyof SignupFormInput>([
@@ -75,6 +78,10 @@ export default function SignupForm() {
   const searchParams = useSearchParams();
   const [formError, setFormError] = useState("");
   const [showFormError, setShowFormError] = useState(true);
+  // The email typed already has an account: the error links to log in and
+  // offers a new verification link (in case it was never verified).
+  const [accountExists, setAccountExists] = useState(false);
+  const [existingAccountVerified, setExistingAccountVerified] = useState(false);
 
   const prefillEmail = searchParams.get("email") ?? "";
   const rawCallbackUrl = searchParams.get("callbackUrl") ?? "";
@@ -134,6 +141,7 @@ export default function SignupForm() {
   async function onSubmit(values: SignupFormInput) {
     setFormError("");
     setShowFormError(true);
+    setAccountExists(false);
 
     const response = await fetch("/api/register", {
       method: "POST",
@@ -158,11 +166,19 @@ export default function SignupForm() {
         }
       }
 
+      setAccountExists(response.status === 409);
+      setExistingAccountVerified(data.accountVerified === true);
       setFormError(data.error ?? "Unable to create your account.");
       return;
     }
 
     const loginParams = new URLSearchParams({ registered: "1" });
+    // The account exists but its verification email failed: /login explains
+    // and offers to send it again, with the email already filled in.
+    if (data.verificationEmailSent === false) {
+      loginParams.set("verify", "unsent");
+      loginParams.set("email", values.email);
+    }
     if (callbackUrl) loginParams.set("callbackUrl", callbackUrl);
     router.push(`/login?${loginParams.toString()}`);
     router.refresh();
@@ -202,7 +218,30 @@ export default function SignupForm() {
               role="alert"
               className="flex items-start justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-400"
             >
-              <p>{formError}</p>
+              <div>
+                <p>{formError}</p>
+                {accountExists && (
+                  <>
+                    <p className="mt-2">
+                      <Link
+                        href={`/login?${new URLSearchParams({
+                          email: form.getValues("email"),
+                          ...(callbackUrl ? { callbackUrl } : {}),
+                        }).toString()}`}
+                        className="font-medium underline underline-offset-4"
+                      >
+                        Log in instead
+                      </Link>
+                    </p>
+                    {!existingAccountVerified && (
+                      <ResendVerificationButton
+                        getEmail={() => form.getValues("email")}
+                        label="Never got the verification email? Send a new link"
+                      />
+                    )}
+                  </>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => setShowFormError(false)}

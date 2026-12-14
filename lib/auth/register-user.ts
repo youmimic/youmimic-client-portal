@@ -4,15 +4,26 @@ import crypto from "crypto";
 import prisma from "@/lib/prisma";
 import { registerSchema } from "@/lib/validations/auth";
 import { sendVerifyEmail } from "@/lib/mailer";
+import { verifyEmailUrl } from "@/lib/auth/verification-email";
 import { claimInviteAndCreateMembership } from "@/lib/invites/accept-invite";
 
 type RegisterResult =
-  | { ok: true; emailVerified: boolean; joinedEnterpriseName: string | null }
+  | {
+      ok: true;
+      emailVerified: boolean;
+      // False when the account was created but the verification email
+      // couldn't be sent; the user can ask for a new one from /login.
+      verificationEmailSent: boolean;
+      joinedEnterpriseName: string | null;
+    }
   | {
       ok: false;
       status: number;
       error: string;
       fieldErrors?: Record<string, string[] | undefined>;
+      // Only on "already exists": whether that account has verified its
+      // email, so signup offers a new verification link only when useful.
+      accountVerified?: boolean;
     };
 
 export async function registerUser(rawBody: unknown): Promise<RegisterResult> {
@@ -113,16 +124,17 @@ export async function registerUser(rawBody: unknown): Promise<RegisterResult> {
 
   const existingUser = await prisma.user.findUnique({
     where: { email },
-    select: { id: true },
+    select: { id: true, emailVerified: true },
   });
 
   if (existingUser) {
     return {
       ok: false,
       status: 409,
-      error: "User already exists",
+      error: "An account with this email already exists. You can log in instead.",
+      accountVerified: existingUser.emailVerified,
       fieldErrors: {
-        email: ["An account with this email already exists"],
+        email: ["An account with this email already exists. You can log in instead."],
       },
     };
   }
@@ -225,23 +237,24 @@ export async function registerUser(rawBody: unknown): Promise<RegisterResult> {
     return { user: createdUser, joinedEnterpriseName };
   });
 
+  let verificationEmailSent = verifiedViaInvite;
   if (!verifiedViaInvite) {
-    const appUrl = process.env.NEXTAUTH_URL;
-    if (!appUrl) {
-      throw new Error("NEXTAUTH_URL is not configured");
+    // The account is already saved. If the email fails (provider down, domain
+    // not verified), keep the account and say so, rather than returning an
+    // error: retrying signup would only hit "already exists". The user can
+    // get a new link from /login (api/verify-email/resend).
+    try {
+      await sendVerifyEmail({
+        to: user.email,
+        name: user.name ?? "there",
+        verifyUrl: verifyEmailUrl(token, callbackUrl),
+        idempotencyKey: `verify-email/${token}`,
+      });
+      verificationEmailSent = true;
+    } catch (error) {
+      console.error("Verification email failed at signup:", error);
     }
-
-    const verifyUrl = callbackUrl
-      ? `${appUrl}/api/verify-email?token=${token}&callbackUrl=${encodeURIComponent(callbackUrl)}`
-      : `${appUrl}/api/verify-email?token=${token}`;
-
-    await sendVerifyEmail({
-      to: user.email,
-      name: user.name ?? "there",
-      verifyUrl,
-      idempotencyKey: `verify-email/${token}`,
-    });
   }
 
-  return { ok: true, emailVerified: verifiedViaInvite, joinedEnterpriseName };
+  return { ok: true, emailVerified: verifiedViaInvite, verificationEmailSent, joinedEnterpriseName };
 }

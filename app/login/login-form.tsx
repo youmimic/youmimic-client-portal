@@ -27,6 +27,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { ResendVerificationButton } from "@/components/auth/resend-verification-button";
 
 export default function LoginForm() {
   const router = useRouter();
@@ -37,10 +38,18 @@ export default function LoginForm() {
   const [showRegistered, setShowRegistered] = useState(true);
   const [showVerified, setShowVerified] = useState(true);
   const [showReset, setShowReset] = useState(true);
+  const [showVerifyNotice, setShowVerifyNotice] = useState(true);
+  // Set when a login fails only because the email isn't verified: the error
+  // then offers a new verification link.
+  const [needsVerification, setNeedsVerification] = useState(false);
 
   const verified = searchParams.get("verified");
   const registered = searchParams.get("registered");
   const reset = searchParams.get("reset");
+  // "expired": a verification link that was used, expired or invalid
+  // (api/verify-email). "unsent": signup worked but its email couldn't be
+  // sent (api/register).
+  const verifyNotice = searchParams.get("verify");
   const rawCallbackUrl = searchParams.get("callbackUrl") ?? "";
   const callbackUrl =
     rawCallbackUrl.startsWith("/") && !rawCallbackUrl.startsWith("//")
@@ -60,6 +69,7 @@ export default function LoginForm() {
   async function onSubmit(values: LoginInput) {
     setFormError("");
     setShowFormError(true);
+    setNeedsVerification(false);
 
     const result = await signIn("credentials", {
       email: values.email,
@@ -71,7 +81,8 @@ export default function LoginForm() {
       const code = result?.code ?? "";
 
       if (code.includes("email_not_verified")) {
-        setFormError("Please verify your email before logging in.");
+        setFormError("Please verify your email before logging in. Can't find the email? Check your spam folder, or get a new link.");
+        setNeedsVerification(true);
         return;
       }
 
@@ -114,7 +125,34 @@ export default function LoginForm() {
         </CardHeader>
 
         <CardContent className="space-y-4">
-          {registered === "1" && showRegistered && (
+          {(verifyNotice === "expired" || verifyNotice === "unsent") && showVerifyNotice && (
+            <div
+              role="status"
+              className="flex items-start justify-between gap-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-300"
+            >
+              <div>
+                <p>
+                  {verifyNotice === "expired"
+                    ? "That verification link has expired or has already been used. Enter your email below to get a new one."
+                    : "Your account was created, but we couldn't send the verification email. Check your email address below, then send a new link."}
+                </p>
+                <ResendVerificationButton
+                  getEmail={() => form.getValues("email")}
+                  label="Send a new verification link"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowVerifyNotice(false)}
+                aria-label="Dismiss verification message"
+                className="shrink-0 rounded-sm p-1 text-amber-800 transition hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 dark:text-amber-300 dark:hover:bg-amber-950/40"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+
+          {registered === "1" && verifyNotice !== "unsent" && showRegistered && (
             <div
               role="status"
               className="flex items-start justify-between gap-3 rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700 dark:border-green-900 dark:bg-green-950/30 dark:text-green-400"
@@ -174,7 +212,12 @@ export default function LoginForm() {
               role="alert"
               className="flex items-start justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-400"
             >
-              <p>{formError}</p>
+              <div>
+                <p>{formError}</p>
+                {needsVerification && (
+                  <ResendVerificationButton getEmail={() => form.getValues("email")} />
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => setShowFormError(false)}

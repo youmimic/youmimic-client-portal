@@ -5,6 +5,7 @@ import prisma from "@/lib/prisma";
 import { forgotPasswordSchema } from "@/lib/validations/auth";
 import { sendForgotPasswordEmail } from "@/lib/mailer";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { checkEmailSendLimit } from "@/lib/auth/email-send-limits";
 
 // Always returns the same generic response whether or not the email
 // belongs to an account — never confirms/denies account existence here.
@@ -50,6 +51,17 @@ export async function POST(req: Request) {
   }
 
   const { email } = parsed.data;
+
+  // Caps per address and per IP (lib/auth/email-send-limits.ts). Checked
+  // before the lookup and counted for any email, so a capped answer says
+  // nothing about whether the account exists.
+  const cap = await checkEmailSendLimit("reset", email, ip);
+  if (!cap.allowed) {
+    return NextResponse.json(
+      { error: cap.message },
+      { status: 429, headers: { "Retry-After": String(cap.retryAfterSeconds) } },
+    );
+  }
 
   const user = await prisma.user.findUnique({
     where: { email },

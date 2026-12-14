@@ -109,6 +109,12 @@ describe("public-site facts", () => {
     expect(m.legalDocs.privacy.startsWith("/ca/")).toBe(true);
   });
 
+  it("Canadian legal PDFs exist, so signup and checkout never link to a missing file", async () => {
+    vi.stubEnv("NEXT_PUBLIC_MARKET", "CA");
+    const fs = await import("node:fs");
+    for (const doc of Object.values(currentMarket().legalDocs)) expect(fs.existsSync(`public${doc}`)).toBe(true);
+  });
+
   it("Canadian structured data has no Australian tax ID or offices", async () => {
     vi.stubEnv("NEXT_PUBLIC_MARKET", "CA");
     const { organizationJsonLd } = await import("@/lib/seo");

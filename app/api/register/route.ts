@@ -31,6 +31,7 @@ export async function POST(req: Request) {
         {
           error: result.error,
           fieldErrors: result.fieldErrors,
+          accountVerified: result.accountVerified,
         },
         { status: result.status },
       );
@@ -40,8 +41,11 @@ export async function POST(req: Request) {
       {
         message: result.emailVerified
           ? "Account created successfully."
-          : "User registered successfully. Please verify your email. Make sure to check the spam folder.",
+          : result.verificationEmailSent
+            ? "User registered successfully. Please verify your email. Make sure to check the spam folder."
+            : "Account created, but we couldn't send the verification email. You can ask for a new one on the login page.",
         emailVerified: result.emailVerified,
+        verificationEmailSent: result.verificationEmailSent,
         joinedEnterpriseName: result.joinedEnterpriseName,
       },
       { status: 201 },

@@ -24,8 +24,14 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const token = searchParams.get("token");
 
+  // A missing, used or expired link sends the person to /login, which
+  // explains it and offers a new link (api/verify-email/resend), instead of
+  // a bare JSON error.
+  const expiredUrl = new URL("/login", process.env.NEXTAUTH_URL);
+  expiredUrl.searchParams.set("verify", "expired");
+
   if (!token) {
-    return NextResponse.json({ error: "Missing token" }, { status: 400 });
+    return NextResponse.redirect(expiredUrl);
   }
 
   const record = await prisma.emailVerificationToken.findUnique({
@@ -34,10 +40,13 @@ export async function GET(req: Request) {
   });
 
   if (!record || record.used || record.expiresAt < new Date()) {
-    return NextResponse.json(
-      { error: "Invalid or expired token" },
-      { status: 400 },
-    );
+    // Already verified (e.g. the link clicked twice): just log in.
+    if (record?.user.emailVerified) {
+      const loginUrl = new URL("/login", process.env.NEXTAUTH_URL);
+      loginUrl.searchParams.set("verified", "1");
+      return NextResponse.redirect(loginUrl);
+    }
+    return NextResponse.redirect(expiredUrl);
   }
 
   await prisma.user.update({
