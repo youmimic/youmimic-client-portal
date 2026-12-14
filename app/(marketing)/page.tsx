@@ -267,8 +267,9 @@ export default async function HomePage() {
 
   const featuredAtContent = content?.featuredAt;
   const featuredAtHeading = featuredAtContent?.heading || DEFAULTS.featuredAt.heading;
-  // No fallback — logos, same reasoning as servicesItems above.
-  const featuredAtItems = featuredAtContent?.items ?? [];
+  // No fallback — logos, same reasoning as servicesItems above. With no
+  // logos the whole section (heading included) is hidden.
+  const featuredAtItems = (featuredAtContent?.items ?? []).filter((item) => item.logo);
 
   const awardsContent = content?.awards;
   const awardsHeading = awardsContent?.heading || DEFAULTS.awards.heading;
@@ -653,15 +654,14 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <section className="bg-muted py-12 sm:py-16">
-        <div className="mx-auto w-full px-4 text-center sm:px-6 lg:w-[90vw] lg:px-0">
-          <p className="text-xs font-medium uppercase tracking-widest text-muted-foreground">
-            {featuredAtHeading}
-          </p>
-          <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-            {featuredAtItems
-              .filter((item) => item.logo)
-              .map(({ name, logo }) => (
+      {featuredAtItems.length > 0 && (
+        <section className="bg-muted py-12 sm:py-16">
+          <div className="mx-auto w-full px-4 text-center sm:px-6 lg:w-[90vw] lg:px-0">
+            <p className="text-xs font-medium uppercase tracking-widest text-muted-foreground">
+              {featuredAtHeading}
+            </p>
+            <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+              {featuredAtItems.map(({ name, logo }) => (
                 <div
                   key={name}
                   className="relative mx-auto flex aspect-[179.57/167.13] w-full max-w-40 items-center justify-center"
@@ -675,9 +675,10 @@ export default async function HomePage() {
                   />
                 </div>
               ))}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {awardsItems.length > 0 && (
         <section className="py-16 sm:py-20">
