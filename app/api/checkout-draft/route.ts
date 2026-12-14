@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createCheckoutDraft } from "@/lib/checkout/create-draft";
+import { signupsOpen, SIGNUPS_CLOSED_MESSAGE } from "@/lib/signups";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 // Public, unauthenticated endpoint — the whole point of this route is to
@@ -7,6 +8,9 @@ import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 // an account. See lib/checkout/create-draft.ts for the actual validation
 // and eligibility rules; this handler is just the HTTP boundary.
 export async function POST(req: Request) {
+  if (!signupsOpen()) {
+    return NextResponse.json({ error: SIGNUPS_CLOSED_MESSAGE }, { status: 403 });
+  }
   const ip = getClientIp(req);
   const rateLimit = await checkRateLimit({
     key: `checkout-draft:ip:${ip}`,

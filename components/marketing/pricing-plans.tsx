@@ -21,8 +21,11 @@ import {
   type BillingTermKey,
 } from "@/lib/pricing/plans";
 import { pricingTaxLine } from "@/lib/pricing/gst";
+import { signupsOpen } from "@/lib/signups";
 
 function bookNowHref(planType: "MID_MARKET" | "SMALL_BUSINESS", term: BillingTermKey): string {
+  // Signups closed (lib/signups.ts): talk to the team instead of buying online.
+  if (!signupsOpen()) return "/contact";
   // Public review page; redirects an authenticated visitor to /dashboard/checkout.
   return `/checkout?plan=${planType}&term=${term}`;
 }

@@ -12,6 +12,7 @@ import { urlForImage } from "@/sanity/lib/image";
 import { organizationJsonLd, pageMetadata } from "@/lib/seo";
 import { currentMarket } from "@/lib/market";
 import { JsonLd } from "@/components/seo/json-ld";
+import { getStartedLink } from "@/lib/signups";
 
 type SanityImageRef = { asset?: { _ref: string } } | null;
 
@@ -207,7 +208,7 @@ export default async function HomePage() {
     sanityFetch<HomepageContent>(HOMEPAGE_CONTENT_QUERY),
   ]);
   const isLoggedIn = Boolean(session?.user);
-  const getStartedHref = isLoggedIn ? "/dashboard" : "/signup";
+  const getStartedHref = isLoggedIn ? "/dashboard" : getStartedLink().href;
 
   const hero = content?.hero;
   const heroHeading = hero?.heading || DEFAULTS.hero.heading;

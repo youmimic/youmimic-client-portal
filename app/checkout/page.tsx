@@ -4,6 +4,8 @@ import prisma from "@/lib/prisma";
 import { isCheckoutPlanKey, isBillingTermKey } from "@/lib/checkout/plan-keys";
 import { CheckoutCard } from "./checkout-card";
 import { noIndex } from "@/lib/seo";
+import { signupsOpen } from "@/lib/signups";
+import { SignupsClosedCard } from "@/components/auth/signups-closed-card";
 
 export const metadata = {
   title: "Checkout | YouMimic",
@@ -66,6 +68,9 @@ export default async function CheckoutPage({
   if (session?.user) {
     redirect(`/dashboard/checkout?plan=${plan}&term=${term}`);
   }
+
+  // Guest checkout creates a new account once paid.
+  if (!signupsOpen()) return <SignupsClosedCard />;
 
   const resumableDraft = await findResumableDraft(draftId);
   // The draft's own stored plan/term is authoritative over the URL's when

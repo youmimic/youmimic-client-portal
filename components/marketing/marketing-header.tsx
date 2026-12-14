@@ -2,6 +2,7 @@ import Link from "next/link";
 import { auth } from "@/auth";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { getStartedLink } from "@/lib/signups";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { SiteLogo } from "@/components/branding/site-logo";
 import { MarketingNav } from "@/components/marketing/marketing-nav";
@@ -43,7 +44,7 @@ export async function MarketingHeader() {
                   <Link href="/login">Sign in</Link>
                 </Button>
                 <Button size="sm" asChild>
-                  <Link href="/signup">Get Started</Link>
+                  <Link href={getStartedLink().href}>{getStartedLink().label}</Link>
                 </Button>
               </>
             )}

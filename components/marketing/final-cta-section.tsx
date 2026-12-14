@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { signupsOpen } from "@/lib/signups";
 
 // Shared login-aware closing CTA — previously hand-duplicated (byte-for-byte
 // identical) at the bottom of both the homepage and /pricing. Extracted so
@@ -69,7 +70,11 @@ export function FinalCtaSection({ isLoggedIn }: { isLoggedIn: boolean }) {
                   borderColor: "#FFFFFF",
                 }}
               >
-                <Link href="/signup">Create your account</Link>
+                {signupsOpen() ? (
+                  <Link href="/signup">Create your account</Link>
+                ) : (
+                  <Link href="/contact">Contact us</Link>
+                )}
               </Button>
               <Button
                 asChild

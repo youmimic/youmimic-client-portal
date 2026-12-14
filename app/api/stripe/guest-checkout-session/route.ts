@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { signupsOpen, SIGNUPS_CLOSED_MESSAGE } from "@/lib/signups";
 import { z } from "zod";
 import prisma from "@/lib/prisma";
 import stripe from "@/lib/stripe";
@@ -18,6 +19,9 @@ const bodySchema = z.object({
 // eligibility beyond having earlier passed lib/checkout/create-draft.ts's
 // own validation.
 export async function POST(req: Request) {
+  if (!signupsOpen()) {
+    return NextResponse.json({ error: SIGNUPS_CLOSED_MESSAGE }, { status: 403 });
+  }
   let body: unknown;
   try {
     body = await req.json();

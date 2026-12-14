@@ -1,9 +1,13 @@
 // app/api/register/route.ts
 import { NextResponse } from "next/server";
 import { registerUser } from "@/lib/auth/register-user";
+import { signupsOpen, SIGNUPS_CLOSED_MESSAGE } from "@/lib/signups";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export async function POST(req: Request) {
+  if (!signupsOpen()) {
+    return NextResponse.json({ error: SIGNUPS_CLOSED_MESSAGE }, { status: 403 });
+  }
   try {
     const ip = getClientIp(req);
     const rateLimit = await checkRateLimit({

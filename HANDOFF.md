@@ -1,6 +1,10 @@
 # HANDOFF.md
 
-## Session: Canadian booking locations — 2026-12-14 (latest)
+## Session: Signups closed on the Canadian site — 2026-12-14 (latest)
+
+No migration. Owner: youmimic.ca is not taking new signups yet; youmimic.com.au is unchanged. New `lib/signups.ts`: `NEXT_PUBLIC_SIGNUPS_CLOSED=true` (set only on the Canadian Vercel project and in `.env.canada`; unset = open) closes self-serve account creation. When closed, /signup and the logged-out /checkout show `SignupsClosedCard` (contact page, sales email, log in); header, mobile nav, final CTA, error page and homepage CTAs go to /contact (`getStartedLink()`); pricing Get Started buttons go to /contact; the login page hides "Sign up"; `POST /api/register`, `POST /api/checkout-draft` and `POST /api/stripe/guest-checkout-session` return 403 before doing anything. Still allowed: login, team invites, admin-created accounts, logged-in users buying from the dashboard. Build-time variable, so changing it needs a redeploy. To open signups: remove the variable in Vercel and redeploy. Tests: `lib/signups.test.ts` (5). Checked on the local Canadian server.
+
+## Session: Canadian booking locations — 2026-12-14
 
 ## Session: Neon compute, hourly jobs — 2026-12-14
 

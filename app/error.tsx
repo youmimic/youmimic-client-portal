@@ -9,6 +9,7 @@ import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { HEADER_HEIGHT } from "@/components/marketing/marketing-header-config";
 import { cn } from "@/lib/utils";
+import { getStartedLink } from "@/lib/signups";
 
 // Root error.tsx — catches any runtime error thrown by a page or layout
 // below the root layout that doesn't have its own more specific error
@@ -76,8 +77,8 @@ export default function ErrorPage({
             <Link href="/login" className="transition-colors hover:text-foreground">
               Sign in
             </Link>
-            <Link href="/signup" className="transition-colors hover:text-foreground">
-              Get Started
+            <Link href={getStartedLink().href} className="transition-colors hover:text-foreground">
+              {getStartedLink().label}
             </Link>
           </div>
         </div>

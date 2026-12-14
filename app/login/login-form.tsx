@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { ResendVerificationButton } from "@/components/auth/resend-verification-button";
+import { signupsOpen } from "@/lib/signups";
 
 export default function LoginForm() {
   const router = useRouter();
@@ -291,15 +292,17 @@ export default function LoginForm() {
             </form>
           </Form>
 
-          <p className="text-center text-sm text-muted-foreground">
-            Don&apos;t have an account?{" "}
-            <Link
-              href="/signup"
-              className="font-medium text-foreground underline underline-offset-4"
-            >
-              Sign up
-            </Link>
-          </p>
+          {signupsOpen() && (
+            <p className="text-center text-sm text-muted-foreground">
+              Don&apos;t have an account?{" "}
+              <Link
+                href="/signup"
+                className="font-medium text-foreground underline underline-offset-4"
+              >
+                Sign up
+              </Link>
+            </p>
+          )}
         </CardContent>
       </Card>
     </main>

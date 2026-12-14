@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { ChevronDown, Menu, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { getStartedLink } from "@/lib/signups";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { HEADER_OFFSET } from "@/components/marketing/marketing-header-config";
 import {
@@ -249,7 +250,7 @@ export function MarketingNav({ isLoggedIn = false }: { isLoggedIn?: boolean } = 
                     <Link href="/login">Sign in</Link>
                   </Button>
                   <Button size="sm" asChild className="w-full">
-                    <Link href="/signup">Get Started</Link>
+                    <Link href={getStartedLink().href}>{getStartedLink().label}</Link>
                   </Button>
                 </>
               )}
