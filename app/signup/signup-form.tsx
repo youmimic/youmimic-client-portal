@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { currentMarket } from "@/lib/market";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { X } from "lucide-react";
@@ -324,7 +325,7 @@ export default function SignupForm() {
 
               <LegalAcceptanceField
                 label="Terms and Conditions"
-                fileUrl="/terms-of-business.pdf"
+                fileUrl={currentMarket().legalDocs.terms}
                 accepted={acceptTerms ?? false}
                 onAccept={handleAcceptTerms}
                 error={
@@ -335,7 +336,7 @@ export default function SignupForm() {
 
               <LegalAcceptanceField
                 label="Privacy Policy"
-                fileUrl="/privacy-policy.pdf"
+                fileUrl={currentMarket().legalDocs.privacy}
                 accepted={acceptPrivacyPolicy ?? false}
                 onAccept={handleAcceptPrivacyPolicy}
                 error={

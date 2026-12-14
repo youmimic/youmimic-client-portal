@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { SiteLogo } from "@/components/branding/site-logo";
 import { NewsletterForm } from "@/components/marketing/newsletter-form";
+import { currentMarket } from "@/lib/market";
 
 // lucide-react dropped brand icons; hand-coded here for LinkedIn.
 function LinkedInIcon({ className }: { className?: string }) {
@@ -24,7 +25,7 @@ const socialLinks = allSocialLinks.filter(
 
 // Dataroom unlinked for now; the page itself is still at /dataroom.
 const companyLinks = [
-  { label: "Privacy Policy", href: "/privacy-policy.pdf" },
+  { label: "Privacy Policy", href: currentMarket().legalDocs.privacy },
   { label: "AI Ethics", href: "/ai-ethics" },
 ];
 
@@ -47,8 +48,12 @@ export function MarketingFooter() {
             <SiteLogo forceVariant="dark" iconVariant="light" />
             <p className="mt-4 text-sm" style={{ color: "rgba(255,255,255,0.6)" }}>
               You Mimic Pty Ltd
-              <br />
-              ABN: 39 695 563 627
+              {currentMarket().abn && (
+                <>
+                  <br />
+                  ABN: {currentMarket().abn}
+                </>
+              )}
             </p>
           </div>
 

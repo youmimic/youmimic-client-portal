@@ -2,6 +2,7 @@ import Script from "next/script";
 import { ContactForm } from "@/components/marketing/contact-form";
 import { CalendlyInlineWidget } from "@/components/marketing/calendly-widget";
 import { pageMetadata } from "@/lib/seo";
+import { calendlyUrl, currentMarket } from "@/lib/market";
 
 export const metadata = pageMetadata({
   title: "Contact Sales | YouMimic",
@@ -10,13 +11,12 @@ export const metadata = pageMetadata({
   path: "/contact",
 });
 
-const offices = [
-  { city: "Hobart", address: "Level 5, 24 Davey Street, Tasmania 7008" },
-  { city: "Brisbane", address: "79 McLachlan Street, Fortitude Valley, Queensland 4006" },
-  { city: "Sydney", address: "Opening Soon" },
-];
+// Offices of this site's country (lib/market.ts). The band is left out
+// when there are none yet.
+const OFFICE_COLUMNS = ["", "sm:grid-cols-1", "sm:grid-cols-2", "sm:grid-cols-3"];
 
 export default function ContactPage() {
+  const { offices } = currentMarket();
   return (
     <>
       {/* Page header */}
@@ -52,36 +52,38 @@ export default function ContactPage() {
           License, "Free to use") — not the Wix reference's own photo,
           which turned out to be a Flickr image marked "All rights
           reserved" and wasn't safe to use. */}
-      <section
-        className="relative bg-cover bg-center py-24 sm:py-32"
-        style={{ backgroundImage: "url('/contact-bg.avif')" }}
-      >
-        <div
-          className="absolute inset-0"
-          style={{ backgroundColor: "rgba(51,51,51,0.75)" }}
-        />
-        <div className="relative z-10 mx-auto w-full px-4 sm:px-6 lg:w-[90vw] lg:px-0">
-          <h2 className="text-center text-3xl font-bold tracking-tighter sm:text-4xl" style={{ color: "#FFFFFF" }}>
-            Our offices
-          </h2>
-          <div className="mt-12 grid gap-10 sm:grid-cols-3">
-            {offices.map(({ city, address }) => (
-              <div key={city} className="text-center">
-                <p className="text-lg font-semibold" style={{ color: "#FFFFFF" }}>
-                  {city}
-                </p>
-                <div
-                  className="mx-auto mt-3 h-px w-8"
-                  style={{ backgroundColor: "#4C9997" }}
-                />
-                <p className="mt-3 text-sm" style={{ color: "rgba(255,255,255,0.8)" }}>
-                  {address}
-                </p>
-              </div>
-            ))}
+      {offices.length > 0 && (
+        <section
+          className="relative bg-cover bg-center py-24 sm:py-32"
+          style={{ backgroundImage: "url('/contact-bg.avif')" }}
+        >
+          <div
+            className="absolute inset-0"
+            style={{ backgroundColor: "rgba(51,51,51,0.75)" }}
+          />
+          <div className="relative z-10 mx-auto w-full px-4 sm:px-6 lg:w-[90vw] lg:px-0">
+            <h2 className="text-center text-3xl font-bold tracking-tighter sm:text-4xl" style={{ color: "#FFFFFF" }}>
+              Our offices
+            </h2>
+            <div className={`mt-12 grid gap-10 ${OFFICE_COLUMNS[Math.min(offices.length, 3)]}`}>
+              {offices.map(({ city, address }) => (
+                <div key={city} className="text-center">
+                  <p className="text-lg font-semibold" style={{ color: "#FFFFFF" }}>
+                    {city}
+                  </p>
+                  <div
+                    className="mx-auto mt-3 h-px w-8"
+                    style={{ backgroundColor: "#4C9997" }}
+                  />
+                  <p className="mt-3 text-sm" style={{ color: "rgba(255,255,255,0.8)" }}>
+                    {address}
+                  </p>
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* Two-column: form + Calendly */}
       <section className="relative overflow-hidden py-16 sm:py-20">
@@ -137,7 +139,7 @@ export default function ContactPage() {
                   tall screens. */}
               <div className="h-[min(78vh,760px)] min-h-157.5 overflow-hidden rounded-xl">
                 <CalendlyInlineWidget
-                  url="https://calendly.com/youmimic-sales/new-meeting?primary_color=4c9997"
+                  url={calendlyUrl()}
                   className="h-full min-w-80"
                 />
               </div>

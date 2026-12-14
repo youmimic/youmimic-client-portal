@@ -63,6 +63,7 @@ export const noIndex: Metadata["robots"] = { index: false, follow: true };
 // page). Nothing is invented here.
 export function organizationJsonLd() {
   const base = siteUrl();
+  const isAustralia = currentMarket().code === "AU";
   const salesEmail = process.env.NEXT_PUBLIC_SALES_EMAIL;
 
   return {
@@ -76,9 +77,11 @@ export function organizationJsonLd() {
     logo: `${base}/youmimic-logo-lockup.png`,
     description:
       "YouMimic builds photorealistic AI avatars and digital twins that deliver your message in 175+ languages.",
-    taxID: "39 695 563 627",
+    // Australian business details and offices only on the Australian site
+    // (lib/market.ts); Canada lists none until Neil supplies them.
+    ...(isAustralia ? { taxID: "39 695 563 627" } : {}),
     sameAs: ["https://www.linkedin.com/company/you-mimic/"],
-    location: [
+    location: !isAustralia ? undefined : [
       {
         "@type": "Place",
         name: "YouMimic Hobart",

@@ -1,4 +1,5 @@
 import { Building2, CreditCard, FileText, Lock, Mail, ShieldCheck } from "lucide-react";
+import { currentMarket } from "@/lib/market";
 
 const SALES_EMAIL = process.env.NEXT_PUBLIC_SALES_EMAIL ?? "sales@youmimic.com";
 
@@ -16,18 +17,29 @@ export function SecureCheckoutLabel() {
   );
 }
 
+// "You Mimic Pty Ltd, ABN 39 695 563 627. Offices in Hobart and Brisbane."
+// Offices still marked "Opening Soon" aren't listed.
+function companyLine(): string {
+  const { abn, offices } = currentMarket();
+  const open = offices.filter((o) => o.address !== "Opening Soon").map((o) => o.city);
+  const officesText = open.length ? ` Offices in ${open.length > 1 ? `${open.slice(0, -1).join(", ")} and ${open.at(-1)}` : open[0]}.` : "";
+  return `You Mimic Pty Ltd${abn ? `, ABN ${abn}` : ""}.${officesText}`;
+}
+
 const linkClass = "font-medium text-foreground underline underline-offset-4";
 
 // Every line here is something the checkout genuinely does. Cards are typed
 // on Stripe's hosted page (this app never receives card numbers), Stripe is
-// PCI DSS Level 1 certified, and the Australian Privacy Principles claim is
-// the same one already published on the AI Ethics page. No badges or
+// PCI DSS Level 1 certified, and the privacy law named (if any, from
+// lib/market.ts) is the same one published on the AI Ethics page. Company,
+// offices and legal documents are this site's country's. No badges or
 // certifications are shown that the company doesn't hold itself.
 //
 // `wide` is for full-width placements (guest checkout): the points flow into
 // 2 to 3 columns so the panel stays short. The default single column suits
 // the narrow signed-in checkout card.
 export function CheckoutTrustPanel({ wide = false }: { wide?: boolean }) {
+  const { privacyFramework, legalDocs } = currentMarket();
   return (
     <section
       aria-label="Payment security and company details"
@@ -64,9 +76,11 @@ export function CheckoutTrustPanel({ wide = false }: { wide?: boolean }) {
         <li className="flex items-start gap-3">
           <FileText className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden="true" />
           <span>
-            We handle your details under the Australian Privacy Principles. Read our{" "}
+            {privacyFramework
+              ? `We handle your details under ${privacyFramework}. Read our `
+              : "We handle your details as set out in our "}
             <a
-              href="/privacy-policy.pdf"
+              href={legalDocs.privacy}
               target="_blank"
               rel="noopener noreferrer"
               className={linkClass}
@@ -75,7 +89,7 @@ export function CheckoutTrustPanel({ wide = false }: { wide?: boolean }) {
             </a>{" "}
             and{" "}
             <a
-              href="/terms-of-business.pdf"
+              href={legalDocs.terms}
               target="_blank"
               rel="noopener noreferrer"
               className={linkClass}
@@ -87,7 +101,7 @@ export function CheckoutTrustPanel({ wide = false }: { wide?: boolean }) {
         </li>
         <li className="flex items-start gap-3">
           <Building2 className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden="true" />
-          <span>You Mimic Pty Ltd, ABN 39 695 563 627. Offices in Hobart and Brisbane.</span>
+          <span>{companyLine()}</span>
         </li>
         <li className="flex items-start gap-3">
           <Mail className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden="true" />

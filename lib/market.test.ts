@@ -84,3 +84,40 @@ describe("market CA (the Canadian site)", () => {
     expect(regionLabel()).toBeNull();
   });
 });
+
+describe("public-site facts", () => {
+  it("Australian site keeps its offices, ABN, legal PDFs and the Tasmanian mark", async () => {
+    vi.stubEnv("NEXT_PUBLIC_MARKET", "");
+    const m = currentMarket();
+    expect(m.offices.map((o) => o.city)).toEqual(["Hobart", "Brisbane", "Sydney"]);
+    expect(m.abn).toBe("39 695 563 627");
+    expect(m.legalDocs).toEqual({ terms: "/terms-of-business.pdf", privacy: "/privacy-policy.pdf" });
+    expect(m.privacyFramework).toBe("the Australian Privacy Principles");
+    expect(m.showTasmanianMark).toBe(true);
+    const fs = await import("node:fs");
+    for (const doc of Object.values(m.legalDocs)) expect(fs.existsSync(`public${doc}`)).toBe(true);
+  });
+
+  it("Canadian site shows nothing Australian and uses its own legal PDF paths", () => {
+    vi.stubEnv("NEXT_PUBLIC_MARKET", "CA");
+    const m = currentMarket();
+    expect(m.offices).toEqual([]);
+    expect(m.abn).toBeNull();
+    expect(m.privacyFramework).toBeNull();
+    expect(m.showTasmanianMark).toBe(false);
+    expect(m.legalDocs.terms.startsWith("/ca/")).toBe(true);
+    expect(m.legalDocs.privacy.startsWith("/ca/")).toBe(true);
+  });
+
+  it("Canadian structured data has no Australian tax ID or offices", async () => {
+    vi.stubEnv("NEXT_PUBLIC_MARKET", "CA");
+    const { organizationJsonLd } = await import("@/lib/seo");
+    const json = JSON.parse(JSON.stringify(organizationJsonLd()));
+    expect(json.taxID).toBeUndefined();
+    expect(json.location).toBeUndefined();
+    vi.stubEnv("NEXT_PUBLIC_MARKET", "");
+    const au = organizationJsonLd();
+    expect(au.taxID).toBe("39 695 563 627");
+    expect(au.location).toHaveLength(2);
+  });
+});

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { currentMarket } from "@/lib/market";
 import Link from "next/link";
 import { Lock } from "lucide-react";
 import { z } from "zod";
@@ -234,7 +235,7 @@ export function GuestCheckoutForm({
 
           <LegalAcceptanceField
             label="Terms and Conditions"
-            fileUrl="/terms-of-business.pdf"
+            fileUrl={currentMarket().legalDocs.terms}
             accepted={acceptTerms ?? false}
             onAccept={handleAcceptTerms}
             error={
@@ -245,7 +246,7 @@ export function GuestCheckoutForm({
 
           <LegalAcceptanceField
             label="Privacy Policy"
-            fileUrl="/privacy-policy.pdf"
+            fileUrl={currentMarket().legalDocs.privacy}
             accepted={acceptPrivacyPolicy ?? false}
             onAccept={handleAcceptPrivacyPolicy}
             error={

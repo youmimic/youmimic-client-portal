@@ -30,6 +30,19 @@ export type Market = {
   // this needs real per-province handling.
   chargesGst: boolean;
   phoneExample: string;
+  // Public-site facts that differ by country. An empty list or null hides
+  // the item on that site rather than showing the other country's details.
+  offices: { city: string; address: string }[];
+  abn: string | null;
+  // The Terms of Business and Privacy Policy every signup, invite, checkout
+  // and re-acceptance shows. The Canadian files go in public/ca/ (supplied by
+  // Neil); the site must not launch until they exist.
+  legalDocs: { terms: string; privacy: string };
+  // The privacy law we name on the AI Ethics page and at checkout, or null
+  // to point to the Privacy Policy only.
+  privacyFramework: string | null;
+  // The Tasmanian "Proud Partner" licence mark on the homepage.
+  showTasmanianMark: boolean;
 };
 
 const MARKETS: Record<MarketCode, Market> = {
@@ -41,6 +54,15 @@ const MARKETS: Record<MarketCode, Market> = {
     ogLocale: "en_AU",
     chargesGst: true,
     phoneExample: "+61 4XX XXX XXX",
+    offices: [
+      { city: "Hobart", address: "Level 5, 24 Davey Street, Tasmania 7008" },
+      { city: "Brisbane", address: "79 McLachlan Street, Fortitude Valley, Queensland 4006" },
+      { city: "Sydney", address: "Opening Soon" },
+    ],
+    abn: "39 695 563 627",
+    legalDocs: { terms: "/terms-of-business.pdf", privacy: "/privacy-policy.pdf" },
+    privacyFramework: "the Australian Privacy Principles",
+    showTasmanianMark: true,
   },
   CA: {
     code: "CA",
@@ -50,6 +72,13 @@ const MARKETS: Record<MarketCode, Market> = {
     ogLocale: "en_CA",
     chargesGst: false,
     phoneExample: "+1 604 XXX XXXX",
+    // Canadian offices, the Canadian Terms and Privacy Policy and the
+    // privacy wording come from Neil. Until then nothing Australian shows.
+    offices: [],
+    abn: null,
+    legalDocs: { terms: "/ca/terms-of-business.pdf", privacy: "/ca/privacy-policy.pdf" },
+    privacyFramework: null,
+    showTasmanianMark: false,
   },
 };
 
@@ -73,4 +102,11 @@ export function regionLabel(): string | null {
 export function brandName(base = "YouMimic"): string {
   const region = regionLabel();
   return region ? `${base} ${region}` : base;
+}
+
+// The demo booking calendar on the contact page. Each site can point at its
+// own sales team's Calendly event (NEXT_PUBLIC_CALENDLY_URL); unset keeps the
+// Australian one.
+export function calendlyUrl(): string {
+  return process.env.NEXT_PUBLIC_CALENDLY_URL || "https://calendly.com/youmimic-sales/new-meeting?primary_color=4c9997";
 }

@@ -10,6 +10,7 @@ import { FinalCtaSection } from "@/components/marketing/final-cta-section";
 import { sanityFetch } from "@/sanity/lib/fetch";
 import { urlForImage } from "@/sanity/lib/image";
 import { organizationJsonLd, pageMetadata } from "@/lib/seo";
+import { currentMarket } from "@/lib/market";
 import { JsonLd } from "@/components/seo/json-ld";
 
 type SanityImageRef = { asset?: { _ref: string } } | null;
@@ -121,7 +122,7 @@ const DEFAULTS = {
     steps: [
       {
         title: "Choose your Plan",
-        body: "Choose your plan. Our team visits your workplace, anywhere in Australia. 30 minutes per person, up to 10 staff in one day.",
+        body: `Choose your plan. Our team visits your workplace, anywhere in ${currentMarket().regionName}. 30 minutes per person, up to 10 staff in one day.`,
       },
       {
         title: "We Build Your Avatar",
@@ -726,34 +727,36 @@ export default async function HomePage() {
           claiming it as an award, which the Code of Practice's
           no-misrepresentation clause (§11.5) makes a real risk to avoid, not
           just a style preference. */}
-      <section className="py-8 sm:py-10">
-        <div className="mx-auto w-full px-4 text-center sm:px-6 lg:w-[90vw] lg:px-0">
-          <div className="mx-auto mb-6 h-px w-24 bg-border dark:bg-muted-foreground" aria-hidden="true" />
-          <div className="flex items-center justify-center">
-            <a
-              href="https://mark.tasmanian.com.au/tasmanian-licensees/youmimic"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-block"
-            >
-              <NextImage
-                src="/partners/tasmanian-proud-partner-pos-primary.png"
-                alt="A Proud Partner Of Tasmanian"
-                width={285}
-                height={56}
-                className="h-14 w-auto dark:hidden"
-              />
-              <NextImage
-                src="/partners/tasmanian-proud-partner-neg-primary.png"
-                alt="A Proud Partner Of Tasmanian"
-                width={285}
-                height={56}
-                className="hidden h-14 w-auto dark:block"
-              />
-            </a>
+      {currentMarket().showTasmanianMark && (
+        <section className="py-8 sm:py-10">
+          <div className="mx-auto w-full px-4 text-center sm:px-6 lg:w-[90vw] lg:px-0">
+            <div className="mx-auto mb-6 h-px w-24 bg-border dark:bg-muted-foreground" aria-hidden="true" />
+            <div className="flex items-center justify-center">
+              <a
+                href="https://mark.tasmanian.com.au/tasmanian-licensees/youmimic"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-block"
+              >
+                <NextImage
+                  src="/partners/tasmanian-proud-partner-pos-primary.png"
+                  alt="A Proud Partner Of Tasmanian"
+                  width={285}
+                  height={56}
+                  className="h-14 w-auto dark:hidden"
+                />
+                <NextImage
+                  src="/partners/tasmanian-proud-partner-neg-primary.png"
+                  alt="A Proud Partner Of Tasmanian"
+                  width={285}
+                  height={56}
+                  className="hidden h-14 w-auto dark:block"
+                />
+              </a>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       <FinalCtaSection isLoggedIn={isLoggedIn} />
     </>

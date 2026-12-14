@@ -4,6 +4,9 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dev:ca": "node scripts/with-env.mjs .env.canada -- next dev -p 3100",
+    "db:ca:migrate": "node scripts/with-env.mjs .env.canada -- prisma migrate deploy",
+    "db:ca:status": "node scripts/with-env.mjs .env.canada -- prisma migrate status",
     "build": "prisma generate && next build",
     "start": "next start",
     "lint": "eslint",

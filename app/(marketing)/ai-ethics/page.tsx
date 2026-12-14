@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { DarkCtaBand } from "@/components/marketing/dark-cta-band";
 import { pageMetadata } from "@/lib/seo";
+import { currentMarket } from "@/lib/market";
 
 export const metadata = pageMetadata({
   title: "AI Ethics | YouMimic",
@@ -24,6 +25,11 @@ export const metadata = pageMetadata({
 });
 
 // ─── Data ────────────────────────────────────────────────────────────────────
+
+// The frameworks and privacy law below are Australian. The Canadian site
+// (lib/market.ts) leaves out the regulator links and uses wording that names
+// no country's law until Neil supplies the Canadian equivalents.
+const isAustralia = currentMarket().code === "AU";
 
 const regulators = [
   {
@@ -43,7 +49,7 @@ const principles = [
   {
     icon: Users,
     title: "Talent, creativity, culture and the individual",
-    body: "We prioritise the human talent, creativity and culture that are the heart of Australia's screen industry and the content it creates. This includes ensuring that the rights of screen practitioners are adequately protected, including in relation to the use of their personal information and intellectual property in training data, prompts, or any generated outputs from AI systems. Indigenous Cultural & Intellectual Property rights must be respected in any use of AI, with all decisions and operations guided by clear business frameworks, mutual accountability, and shared respect.",
+    body: `We prioritise the human talent, creativity and culture that are the heart of ${isAustralia ? "Australia's screen industry" : "the screen industry"} and the content it creates. This includes ensuring that the rights of screen practitioners are adequately protected, including in relation to the use of their personal information and intellectual property in training data, prompts, or any generated outputs from AI systems. Indigenous Cultural & Intellectual Property rights must be respected in any use of AI, with all decisions and operations guided by clear business frameworks, mutual accountability, and shared respect.`,
   },
   {
     icon: Eye,
@@ -53,7 +59,7 @@ const principles = [
   {
     icon: ShieldCheck,
     title: "Ethical use of AI",
-    body: "We support the ethical use of AI systems and encourage the application of Australia's AI Ethics Principles in the design, development and implementation of AI diversity, equity and inclusion. We encourage active consideration of how AI tools may be utilised to increase diversity, equity and inclusion. Their use should not result in discrimination for any individual, community or group, or perpetuate societal injustices.",
+    body: `We support the ethical use of AI systems and encourage the application of ${isAustralia ? "Australia's AI Ethics Principles" : "recognised AI ethics principles"} in the design, development and implementation of AI diversity, equity and inclusion. We encourage active consideration of how AI tools may be utilised to increase diversity, equity and inclusion. Their use should not result in discrimination for any individual, community or group, or perpetuate societal injustices.`,
   },
   {
     icon: Scale,
@@ -81,7 +87,7 @@ const commitments = [
   {
     icon: Lock,
     title: "Privacy and Data Protection",
-    body: "We comply with the Australian Privacy Principles (APPs) and international best practices. Biometric and voice data are securely stored, encrypted, and never sold or shared with third parties.",
+    body: `${isAustralia ? "We comply with the Australian Privacy Principles (APPs) and international best practices." : "We follow international privacy best practice, as set out in our Privacy Policy."} Biometric and voice data are securely stored, encrypted, and never sold or shared with third parties.`,
   },
   {
     icon: Ban,
@@ -91,7 +97,7 @@ const commitments = [
   {
     icon: Globe2,
     title: "Cultural and Social Responsibility",
-    body: "We respect the diversity of voices and communities across Australia and globally. Our tools are designed to uplift communication, not to exploit, caricature, or silence it.",
+    body: `We respect the diversity of voices and communities across ${isAustralia ? "Australia and globally" : "Canada and around the world"}. Our tools are designed to uplift communication, not to exploit, caricature, or silence it.`,
   },
 ];
 
@@ -138,37 +144,38 @@ export default function AiEthicsPage() {
       </section>
 
       {/* ── Our Policy Regulators ────────────────────────────────────────── */}
-      <section className="relative overflow-hidden border-b border-border py-16 sm:py-20">
-        <div className="relative z-10 mx-auto w-full px-4 sm:px-6 lg:w-[90vw] lg:px-0">
-          <div className="mb-10 flex items-center gap-3">
-            <Landmark className="size-6 shrink-0 text-accent" aria-hidden="true" />
-            <div>
-              <h2 className="text-2xl font-bold tracking-tighter text-foreground sm:text-3xl">
-                Our Policy Regulators
-              </h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Two published frameworks we align our own practice with, available here as PDF.
-              </p>
+      {isAustralia && (
+        <section className="relative overflow-hidden border-b border-border py-16 sm:py-20">
+          <div className="relative z-10 mx-auto w-full px-4 sm:px-6 lg:w-[90vw] lg:px-0">
+            <div className="mb-10 flex items-center gap-3">
+              <Landmark className="size-6 shrink-0 text-accent" aria-hidden="true" />
+              <div>
+                <h2 className="text-2xl font-bold tracking-tighter text-foreground sm:text-3xl">
+                  Our Policy Regulators
+                </h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Two published frameworks we align our own practice with, available here as PDF.
+                </p>
+              </div>
             </div>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            {regulators.map(({ name, doc, sub, href }) => (
-              <a
-                key={href}
-                href={href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="group flex flex-col justify-between rounded-xl border border-border bg-card p-6 transition-all duration-300 hover:-translate-y-1 hover:border-accent/40 hover:shadow-[0_8px_24px_-8px_rgba(76,153,151,0.25)]"
-              >
-                <div>
-                  <p className="text-xs font-semibold tracking-wide text-accent uppercase">
-                    {sub ?? name}
-                  </p>
-                  <h3 className="mt-2 text-lg font-semibold text-foreground">
-                    {sub ? name : doc}
-                  </h3>
-                  {sub && (
-                    <p className="mt-1 text-sm text-muted-foreground">{doc}</p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {regulators.map(({ name, doc, sub, href }) => (
+                <a
+                  key={href}
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="group flex flex-col justify-between rounded-xl border border-border bg-card p-6 transition-all duration-300 hover:-translate-y-1 hover:border-accent/40 hover:shadow-[0_8px_24px_-8px_rgba(76,153,151,0.25)]"
+                >
+                  <div>
+                    <p className="text-xs font-semibold tracking-wide text-accent uppercase">
+                      {sub ?? name}
+                    </p>
+                    <h3 className="mt-2 text-lg font-semibold text-foreground">
+                      {sub ? name : doc}
+                    </h3>
+                    {sub && (
+                      <p className="mt-1 text-sm text-muted-foreground">{doc}</p>
                   )}
                 </div>
                 <div className="mt-5 flex items-center gap-1.5 text-sm font-medium text-accent">
@@ -183,6 +190,7 @@ export default function AiEthicsPage() {
           </div>
         </div>
       </section>
+      )}
 
       {/* ── Our Guiding Principles ───────────────────────────────────────── */}
       <section className="relative overflow-hidden border-b border-border bg-muted py-20 sm:py-24">
@@ -200,8 +208,9 @@ export default function AiEthicsPage() {
               Our Guiding Principles
             </h2>
             <p className="mx-auto mt-3 max-w-lg text-muted-foreground">
-              Five commitments behind every avatar we build, shaped alongside
-              Australia&apos;s own AI ethics frameworks.
+              {isAustralia
+                ? "Five commitments behind every avatar we build, shaped alongside Australia's own AI ethics frameworks."
+                : "Five commitments behind every avatar we build."}
             </p>
           </div>
           {/* columns-*, not grid-cols-* — avoids grid row-tracks stretching to the tallest open card. */}

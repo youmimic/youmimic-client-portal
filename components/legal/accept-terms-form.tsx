@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { currentMarket } from "@/lib/market";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { ShieldAlert } from "lucide-react";
@@ -64,13 +65,13 @@ export function AcceptTermsForm({ next }: { next: string }) {
         <CardContent className="space-y-4">
           <LegalAcceptanceField
             label="Terms and Conditions"
-            fileUrl="/terms-of-business.pdf"
+            fileUrl={currentMarket().legalDocs.terms}
             accepted={acceptedTerms}
             onAccept={() => setAcceptedTerms(true)}
           />
           <LegalAcceptanceField
             label="Privacy Policy"
-            fileUrl="/privacy-policy.pdf"
+            fileUrl={currentMarket().legalDocs.privacy}
             accepted={acceptedPrivacy}
             onAccept={() => setAcceptedPrivacy(true)}
           />
