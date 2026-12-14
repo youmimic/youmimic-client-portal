@@ -1173,6 +1173,8 @@ enum AustralianCapitalCity {
   hobart
   canberra
   darwin
+  vancouver
+  toronto
 }
 
 model Booking {

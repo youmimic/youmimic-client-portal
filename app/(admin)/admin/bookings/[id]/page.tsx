@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { auth } from "@/auth";
 import prisma from "@/lib/prisma";
+import { currentMarket } from "@/lib/market";
 import type { AdminRole } from "@/app/generated/prisma/client";
 import {
   canViewBookings,
@@ -13,7 +14,7 @@ import { ENTITY_TYPES } from "@/lib/admin/audit";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   CAPITAL_CITY_LABELS,
-  type AustralianCapitalCity,
+  type BookingCity,
 } from "@/lib/validations/booking";
 import { BookingNotesSection } from "@/components/admin/booking-notes";
 import { BookingStatusActions } from "@/components/admin/booking-status-actions";
@@ -55,8 +56,8 @@ function formatLocation(booking: {
 }): string {
   if (!booking.captureLocationType) return "—";
   if (booking.captureLocationType === "capital_city") {
-    const city = booking.capitalCity as AustralianCapitalCity | null;
-    return city ? (CAPITAL_CITY_LABELS[city] ?? city) : "Capital city";
+    const city = booking.capitalCity as BookingCity | null;
+    return city ? (CAPITAL_CITY_LABELS[city] ?? city) : currentMarket().bookingAddress.cityLabel;
   }
   if (booking.captureLocationType === "regional_other") {
     const parts = [

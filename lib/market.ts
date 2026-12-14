@@ -44,6 +44,20 @@ export type Market = {
   privacyFramework: string | null;
   // The Tasmanian "Proud Partner" licence mark on the homepage.
   showTasmanianMark: boolean;
+  // Address wording on the filming-session booking forms. The cities each
+  // site offers are in lib/validations/booking.ts (they are database values).
+  bookingAddress: {
+    cityOption: string;
+    cityLabel: string;
+    otherOption: string;
+    townLabel: string;
+    townPlaceholder: string;
+    regionLabel: string;
+    regionPlaceholder: string;
+    postcodeLabel: string;
+    postcodePlaceholder: string;
+    multiLocationPlaceholder: string;
+  };
 };
 
 const MARKETS: Record<MarketCode, Market> = {
@@ -64,6 +78,18 @@ const MARKETS: Record<MarketCode, Market> = {
     legalDocs: { terms: "/terms-of-business.pdf", privacy: "/privacy-policy.pdf" },
     privacyFramework: "the Australian Privacy Principles",
     showTasmanianMark: true,
+    bookingAddress: {
+      cityOption: "Capital city",
+      cityLabel: "Capital city",
+      otherOption: "Regional / Other",
+      townLabel: "Suburb / Town",
+      townPlaceholder: "e.g. Newtown",
+      regionLabel: "State / Territory",
+      regionPlaceholder: "e.g. NSW",
+      postcodeLabel: "Postcode",
+      postcodePlaceholder: "e.g. 2042",
+      multiLocationPlaceholder: "e.g. Sydney CBD office Mon–Tue, Melbourne HQ Wed–Thu…",
+    },
   },
   CA: {
     code: "CA",
@@ -80,6 +106,20 @@ const MARKETS: Record<MarketCode, Market> = {
     legalDocs: { terms: "/ca/terms-of-business.pdf", privacy: "/ca/privacy-policy.pdf" },
     privacyFramework: null,
     showTasmanianMark: false,
+    // Filming in Canada is Vancouver, Toronto or another address (Neil,
+    // 2026-12-14), mostly Western Canada.
+    bookingAddress: {
+      cityOption: "Vancouver or Toronto",
+      cityLabel: "City",
+      otherOption: "Other location",
+      townLabel: "City / Town",
+      townPlaceholder: "e.g. Kelowna",
+      regionLabel: "Province",
+      regionPlaceholder: "e.g. BC",
+      postcodeLabel: "Postal code",
+      postcodePlaceholder: "e.g. V1Y 6H2",
+      multiLocationPlaceholder: "e.g. Vancouver office Mon–Tue, Toronto office Wed–Thu…",
+    },
   },
 };
 

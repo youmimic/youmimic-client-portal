@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { currentMarket, type MarketCode } from "@/lib/market";
 
 const TIME_REGEX = /^\d{2}:\d{2}$/;
 
@@ -22,9 +23,27 @@ export const AUSTRALIAN_CAPITAL_CITIES = [
   "canberra",
   "darwin",
 ] as const;
-export type AustralianCapitalCity = (typeof AUSTRALIAN_CAPITAL_CITIES)[number];
 
-export const CAPITAL_CITY_LABELS: Record<AustralianCapitalCity, string> = {
+export const CANADIAN_BOOKING_CITIES = ["vancouver", "toronto"] as const;
+
+// Every city value the database accepts (the Prisma enum keeps its original
+// AustralianCapitalCity name). Each site only offers and accepts its own list.
+export const BOOKING_CITIES = [
+  ...AUSTRALIAN_CAPITAL_CITIES,
+  ...CANADIAN_BOOKING_CITIES,
+] as const;
+export type BookingCity = (typeof BOOKING_CITIES)[number];
+
+const CITIES_BY_MARKET: Record<MarketCode, readonly BookingCity[]> = {
+  AU: AUSTRALIAN_CAPITAL_CITIES,
+  CA: CANADIAN_BOOKING_CITIES,
+};
+
+export function bookingCities(): readonly BookingCity[] {
+  return CITIES_BY_MARKET[currentMarket().code];
+}
+
+export const CAPITAL_CITY_LABELS: Record<BookingCity, string> = {
   sydney: "Sydney",
   melbourne: "Melbourne",
   brisbane: "Brisbane",
@@ -33,6 +52,8 @@ export const CAPITAL_CITY_LABELS: Record<AustralianCapitalCity, string> = {
   hobart: "Hobart",
   canberra: "Canberra",
   darwin: "Darwin",
+  vancouver: "Vancouver",
+  toronto: "Toronto",
 };
 
 function todayISODate(): string {
@@ -107,7 +128,7 @@ const bookingBaseSchema = z
     captureLocationType: z.enum(CAPTURE_LOCATION_TYPES, {
       error: "Location type is required",
     }),
-    capitalCity: z.enum(AUSTRALIAN_CAPITAL_CITIES).nullable().optional(),
+    capitalCity: z.enum(BOOKING_CITIES).nullable().optional(),
     suburbOrTown: z.string().max(200).nullable().optional(),
     stateOrTerritory: z.string().max(100).nullable().optional(),
     postcode: z.string().max(10).nullable().optional(),
@@ -127,32 +148,41 @@ const bookingBaseSchema = z
         path: ["participants"],
       });
     }
-    if (data.captureLocationType === "capital_city" && !data.capitalCity) {
-      ctx.addIssue({
-        code: "custom",
-        message: "Capital city is required",
-        path: ["capitalCity"],
-      });
+    const address = currentMarket().bookingAddress;
+    if (data.captureLocationType === "capital_city") {
+      if (!data.capitalCity) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Please choose a city",
+          path: ["capitalCity"],
+        });
+      } else if (!bookingCities().includes(data.capitalCity)) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Please choose one of the listed cities",
+          path: ["capitalCity"],
+        });
+      }
     }
     if (data.captureLocationType === "regional_other") {
       if (!data.suburbOrTown?.trim()) {
         ctx.addIssue({
           code: "custom",
-          message: "Suburb or town is required",
+          message: `${address.townLabel} is required`,
           path: ["suburbOrTown"],
         });
       }
       if (!data.stateOrTerritory?.trim()) {
         ctx.addIssue({
           code: "custom",
-          message: "State or territory is required",
+          message: `${address.regionLabel} is required`,
           path: ["stateOrTerritory"],
         });
       }
       if (!data.postcode?.trim()) {
         ctx.addIssue({
           code: "custom",
-          message: "Postcode is required",
+          message: `${address.postcodeLabel} is required`,
           path: ["postcode"],
         });
       }

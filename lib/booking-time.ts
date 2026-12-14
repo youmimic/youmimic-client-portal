@@ -1,6 +1,7 @@
+import { currentMarket } from "@/lib/market";
 import {
   CAPITAL_CITY_LABELS,
-  type AustralianCapitalCity,
+  type BookingCity,
   type CaptureLocationType,
 } from "@/lib/validations/booking";
 
@@ -19,7 +20,7 @@ export function addHoursToTime(time: string, hours: number): string {
 
 type BookingLocationFields = {
   captureLocationType: CaptureLocationType | string | null;
-  capitalCity?: AustralianCapitalCity | string | null;
+  capitalCity?: BookingCity | string | null;
   suburbOrTown?: string | null;
   stateOrTerritory?: string | null;
 };
@@ -32,8 +33,8 @@ export function formatLocationSummary(booking: BookingLocationFields): string {
   const type = booking.captureLocationType as CaptureLocationType | null;
   if (!type) return "—";
   if (type === "capital_city") {
-    const city = booking.capitalCity as AustralianCapitalCity | null;
-    return city ? (CAPITAL_CITY_LABELS[city] ?? city) : "Capital city";
+    const city = booking.capitalCity as BookingCity | null;
+    return city ? (CAPITAL_CITY_LABELS[city] ?? city) : currentMarket().bookingAddress.cityLabel;
   }
   if (type === "regional_other") {
     const parts = [booking.suburbOrTown, booking.stateOrTerritory].filter(Boolean);

@@ -13,7 +13,7 @@ import {
   type CreateBookingInput,
   MAX_CAPTURES,
   NOTES_MAX,
-  AUSTRALIAN_CAPITAL_CITIES,
+  bookingCities,
   CAPITAL_CITY_LABELS,
 } from "@/lib/validations/booking";
 import { addHoursToTime } from "@/lib/booking-time";
@@ -51,6 +51,7 @@ import {
 
 const CONTACT_SALES_SENTINEL = "contact-sales";
 const SALES_EMAIL = process.env.NEXT_PUBLIC_SALES_EMAIL ?? "sales@youmimic.com";
+const BOOKING_ADDRESS = currentMarket().bookingAddress;
 
 // Returns the earliest bookable date as a YYYY-MM-DD string.
 // Advances 3 business days from today, skipping Sat/Sun (no holiday logic).
@@ -397,10 +398,10 @@ export function NewBookingDialog() {
                         </FormControl>
                         <SelectContent>
                           <SelectItem value="capital_city">
-                            Capital city
+                            {BOOKING_ADDRESS.cityOption}
                           </SelectItem>
                           <SelectItem value="regional_other">
-                            Regional / Other
+                            {BOOKING_ADDRESS.otherOption}
                           </SelectItem>
                           <SelectItem value="multi_location">
                             Multi-location
@@ -418,7 +419,7 @@ export function NewBookingDialog() {
                     name="capitalCity"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Capital city</FormLabel>
+                        <FormLabel>{BOOKING_ADDRESS.cityLabel}</FormLabel>
                         <Select
                           value={field.value ?? ""}
                           onValueChange={(val) => field.onChange(val)}
@@ -430,7 +431,7 @@ export function NewBookingDialog() {
                             </SelectTrigger>
                           </FormControl>
                           <SelectContent>
-                            {AUSTRALIAN_CAPITAL_CITIES.map((city) => (
+                            {bookingCities().map((city) => (
                               <SelectItem key={city} value={city}>
                                 {CAPITAL_CITY_LABELS[city]}
                               </SelectItem>
@@ -450,10 +451,10 @@ export function NewBookingDialog() {
                       name="suburbOrTown"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Suburb / Town</FormLabel>
+                          <FormLabel>{BOOKING_ADDRESS.townLabel}</FormLabel>
                           <FormControl>
                             <Input
-                              placeholder="e.g. Newtown"
+                              placeholder={BOOKING_ADDRESS.townPlaceholder}
                               {...field}
                               value={field.value ?? ""}
                             />
@@ -468,10 +469,10 @@ export function NewBookingDialog() {
                         name="stateOrTerritory"
                         render={({ field }) => (
                           <FormItem>
-                            <FormLabel>State / Territory</FormLabel>
+                            <FormLabel>{BOOKING_ADDRESS.regionLabel}</FormLabel>
                             <FormControl>
                               <Input
-                                placeholder="e.g. NSW"
+                                placeholder={BOOKING_ADDRESS.regionPlaceholder}
                                 {...field}
                                 value={field.value ?? ""}
                               />
@@ -485,10 +486,10 @@ export function NewBookingDialog() {
                         name="postcode"
                         render={({ field }) => (
                           <FormItem>
-                            <FormLabel>Postcode</FormLabel>
+                            <FormLabel>{BOOKING_ADDRESS.postcodeLabel}</FormLabel>
                             <FormControl>
                               <Input
-                                placeholder="e.g. 2042"
+                                placeholder={BOOKING_ADDRESS.postcodePlaceholder}
                                 {...field}
                                 value={field.value ?? ""}
                               />
@@ -581,7 +582,7 @@ export function NewBookingDialog() {
                         </p>
                         <FormControl>
                           <Textarea
-                            placeholder="e.g. Sydney CBD office Mon–Tue, Melbourne HQ Wed–Thu…"
+                            placeholder={BOOKING_ADDRESS.multiLocationPlaceholder}
                             className="resize-none"
                             rows={3}
                             {...field}
