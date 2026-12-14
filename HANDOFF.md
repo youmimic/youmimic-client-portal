@@ -2,6 +2,12 @@
 
 ## Session: Canadian booking locations — 2026-12-14 (latest)
 
+## Session: Neon compute, hourly jobs — 2026-12-14
+
+Branch `fix/neon-compute-crons`, no migration. The production Neon project (free plan, 100 CU-hours a month) had used 82 CU-hours by 14 December: exactly the smallest compute (0.25 CU) awake 24/7 since 1 December, when PR #7 added a per-minute cron. Neon only sleeps after 5 idle minutes, so any job more frequent than that keeps it awake. `videos/overlay`, `looks/cutouts` and `videos/actual-cost` now all run hourly on the hour (`0 * * * *`), so they wake the database together, about 24 short wakes a day. Effect: a finished avatar-on-slides render can wait up to an hour to be collected (clips still advance straight away through the HeyGen webhook); cut-outs and actual costs appear later. All timeouts only apply to unfinished work, so hourly checks don't cause false failures. Admin texts updated. The Canadian Neon project will run the same jobs. Paid Neon plan costs being worked out for Neil. Detail in `updates/2026-12-14-neon-compute-crons.md`.
+
+## Session: Quality tiers, Avatar 6, real HeyGen costs — 2026-12-05
+
 Both sites, **one additive migration** (`20261214120000_canadian_booking_cities`: adds `vancouver` and `toronto` to the `AustralianCapitalCity` enum, name kept). Applied to Canada (YM_Canada) the same day; **the Australian production database needs `prisma migrate deploy` before this deploys there**. It is harmless for Australia: those values are never offered or accepted there. Neil (2026-12-14): filming in Canada is Vancouver, Toronto or Other, mostly Western Canada. `lib/validations/booking.ts` now has `BOOKING_CITIES` (every database value), `bookingCities()` (the current site's list: Australian capitals or Vancouver/Toronto) and the schema rejects the other site's cities. `currentMarket().bookingAddress` holds the form wording (Canada: "Vancouver or Toronto" / "Other location" / City / Town / Province / Postal code, Canadian placeholders); both booking dialogs, the validation messages, `formatLocationSummary` and the admin booking page use it. Multi-location stays. Times were already stored as local wall-clock time at the shoot with no time-zone conversion, so Vancouver and Toronto times and reminder emails need no change. Canadian sales email (`NEXT_PUBLIC_SALES_EMAIL=sales@youmimic.ca`) was already set in `.env.canada`. Tests: `lib/validations/booking.test.ts` (4). Detail in `updates/2026-12-14-canada-booking-locations.md`.
 
 ## Session: Resend verification email — 2026-12-14
@@ -43,6 +49,7 @@ Avatars can now speak in front of an uploaded photo or video, in both the projec
 The owner chose to delete everything (original and letterboxed copies) 24 hours after the last render that showed a slide finished. `removeSlideImagesAfterRender` in `lib/slides/images.ts` runs as task 3 of the existing daily video cron (`/api/internal/videos/refresh-expired-urls`); a cron slot isn't the limit, since Vercel's docs list 100 cron jobs per project on Hobby, but this cron already does video maintenance. An image is kept while any render showing it is running, or was started or finished within 24 hours, and images never rendered are untouched. Scenes are detached by `onDelete: SetNull`; the editor says the page was deleted for privacy and asks for it to be added again; the finished-video view warns of the deletion in advance. Generating again is refused with `NO_SLIDE`. **Found and fixed for this route only: Vercel invokes crons with GET, but both cron routes exported only POST, so scheduled runs got 405 and likely never ran.** The video route now exports GET too. **Later the same day, with the owner's go-ahead,** `/api/internal/billing/retry-failed-provisioning` got the same GET fix. First, the 5 abandoned checkout drafts (all internal tests) were deleted from production, so the first scheduled run only acts on new work. The 5 matching live-mode Stripe customers remain; see the updates file. `app/api/internal/cron-routes.test.ts` checks that every `vercel.json` cron path exports GET and that the secret is enforced.
 
 Also this day:
+
 - **Neon dev branch:** migrated via the guarded `prisma.branch.config.ts`; steps in `docs/migrations.md`.
 - **Dashboard home:** new "PDF or PowerPoint to video" button.
 - **Import dialog:** a PDF how-to when a .pptx is picked.
@@ -57,6 +64,7 @@ Next: commit and push → Vercel Preview with a Preview-only `DATABASE_URL` poin
 New `SLIDE` scene kind. The scene shows a stored slide image while its script is narrated, and becomes the provider's narrated image scene in the existing single studio job. Slides are letterboxed to the project's canvas by us, because HeyGen's docs contradict themselves on crop versus pad. New owned `SlideImage` table; scenes keep `slideImageId` and `sourcePageNumber` whatever their kind, so switching never loses anything. Editor: a "Slide + narration" type, preview, upload and replace, empty state; bulk "Show as Avatar/Slide" that names any scenes lacking an image before changing anything. PDF import now renders every page to an image (pdf.js on `@napi-rs/canvas`), keeps picture-only pages for manual narration, splits dense pages into parts sharing one image, and commits in one short transaction; failures and cancels leave the project untouched and clean up new images. Decided with the owner: PPTX slide images are PDF only for now (PPTX refuses Slide mode with "save as PDF"); the import route uses 300 s since Fluid compute is on; the "at least one Avatar scene" rule stays. Also fixed: vitest wasn't broken, it was drive-letter case (`npm test` now uses `scripts/vitest.mjs`), and a canvas version mismatch that crashed PDF rendering (npm `overrides`). **Migration `20261123120000_add_slide_scenes` is written but NOT applied**: the local `.env` is the live database, and the new code needs it to open projects locally; deploy applies it via `npm run build`. Checks: `npm test` 384 passed / 1 skipped, typecheck clean, lint 0 errors, `npx next build` passes. Not done: a live provider smoke render (needs approval), PPTX rendering, durable jobs. Detail in `updates/2026-11-23-slide-narration-scenes.md`.
 
 **Hardening pass (same day):**
+
 - **Isolated DB:** local `npx prisma dev` plus `prisma.isolated.config.ts` (localhost only, never reads `.env`); all 46 migrations applied there and the schema matches.
 - **Live DB:** still untouched. Its pending migrations are `20261123120000_add_slide_scenes` and the new `20261123130000_generated_video_optional_avatar`.
 - **Build risk, FIXED in the release-safety pass:**
@@ -96,7 +104,7 @@ Layout and UX overhaul of `/dashboard/videos/projects/[id]`, planned first per t
 
 **Bulk scene edit (avatar, look, voice)**: each scene in the sidebar has a checkbox, plus a select-all checkbox in the "Scenes" heading. When the open scene is one of several ticked scenes, avatar/look/voice changes in the right-hand Scene settings panel go to every ticked scene through the normal per-scene autosave queue, and the panel shows a banner saying so. Background colour and motion prompt stay single-scene. If other scenes are ticked but the open one isn't, the panel says its changes only affect this scene. An earlier version had a separate "Edit avatar, look & voice" dialog backed by a `scenes/bulk-update` route. The user asked for the button to go, so the dialog, route, service function, schema and tests were all removed rather than kept as dead code.
 
-**Dashboard layout shift fixed at the root**: clicking Watermark in the generate confirm dialog shifted the whole dashboard shell up, leaving a blank band at the bottom. Cause: an `sr-only` (absolutely positioned) label at the bottom of the settings column had no positioned ancestor inside `<main>`, so it stretched the *document* past the viewport. The body `overflow: hidden` lock only hid the scrollbar, and `scrollIntoView` still scrolled the document. Reproduced in headless Edge (shell ended up at `top: -254px`). Fixed with `relative` on `<main>` in `dashboard-shell.tsx`, which covers every dashboard page. This is very likely also the real cause of the earlier "two scrollbars / gap at the bottom" bug.
+**Dashboard layout shift fixed at the root**: clicking Watermark in the generate confirm dialog shifted the whole dashboard shell up, leaving a blank band at the bottom. Cause: an `sr-only` (absolutely positioned) label at the bottom of the settings column had no positioned ancestor inside `<main>`, so it stretched the _document_ past the viewport. The body `overflow: hidden` lock only hid the scrollbar, and `scrollIntoView` still scrolled the document. Reproduced in headless Edge (shell ended up at `top: -254px`). Fixed with `relative` on `<main>` in `dashboard-shell.tsx`, which covers every dashboard page. This is very likely also the real cause of the earlier "two scrollbars / gap at the bottom" bug.
 
 **Deleting a saved watermark no longer dead-ends**: the delete route used to refuse while any project still used the image, naming projects that were all "Untitled video" (in the DB: older completed projects from 8-9 Nov). It now always removes the library entry and only deletes the Blob file when no project of this user still uses that URL, so older projects keep a working watermark. A kept file isn't cleaned up if those projects later drop it (tiny PNG, accepted trade-off).
 
@@ -124,7 +132,7 @@ Checks: lint 0 errors (4 pre-existing warnings, unchanged), typecheck clean (aft
 
 Onboarding a second legacy client (Esri Australia) exposed that the whole avatar-billing-setup flow built two entries below was hardcoded to one fixed $99/month price — no way to use a different price for a different deal. Confirmed live (using the restricted live-mode key set up for exactly this kind of check, separate from the app's test-mode operational key) that the real price already created for this client is genuinely different in kind, not just amount: `$1,188.00 AUD/year`, same per-avatar economics as the monthly price (`$99 × 12`), just a different billing interval.
 
-**The setup flow now accepts any real recurring Stripe price**, not just the env-configured default. `createAvatarBillingSetupSession` takes an optional `stripePriceId`, falling back to the existing default when omitted so D2 Legal's path is unchanged; the admin "Set up avatar billing" dialog gained a matching optional field. Whatever price is used is verified live (active, recurring, has a fixed amount) *before* the link is generated, and the chosen price id travels through the Checkout Session's metadata so the webhook knows which one to actually charge later — `createAvatarStripeSubscription`'s core no longer reads `process.env.STRIPE_AVATAR_STORAGE_PRICE_ID` internally at all; every caller (Phase 2 self-serve, the new legacy setup flow, and the retry cron) now passes an explicit price id.
+**The setup flow now accepts any real recurring Stripe price**, not just the env-configured default. `createAvatarBillingSetupSession` takes an optional `stripePriceId`, falling back to the existing default when omitted so D2 Legal's path is unchanged; the admin "Set up avatar billing" dialog gained a matching optional field. Whatever price is used is verified live (active, recurring, has a fixed amount) _before_ the link is generated, and the chosen price id travels through the Checkout Session's metadata so the webhook knows which one to actually charge later — `createAvatarStripeSubscription`'s core no longer reads `process.env.STRIPE_AVATAR_STORAGE_PRICE_ID` internally at all; every caller (Phase 2 self-serve, the new legacy setup flow, and the retry cron) now passes an explicit price id.
 
 **A real correctness gap this surfaced, fixed alongside it**: the admin Billing Breakdown's total was always one number literally labeled "Monthly total," with nothing in the schema recording whether a given subscription's `unitAmountCents` actually recurs monthly or yearly. Summing Esri's real $118,800-cent yearly amount straight into that one total would have overstated it 12x. Added `Subscription.billingInterval` (`MONTH`/`YEAR`, defaulting to `MONTH` — every row created before this field existed genuinely was monthly, so no backfill was needed), derived live from whatever real price was actually used rather than ever hardcoded, and split the Billing Breakdown into separate Monthly/Yearly totals (the Yearly line only appears once something actually has one).
 
@@ -150,7 +158,7 @@ Deliberately **two separate Stripe subscriptions, not one combined one** — thi
 
 **Idempotency and context handoff, deliberately minimal**: no new "pending provisioning" table. The avatar ids and enterprise id travel in the Checkout Session's own `metadata` (Stripe already persists this durably); each subscription creation reuses the same deterministic per-avatar idempotency key (`avatar-storage-${avatarId}`) Phase 2 already established, so a webhook retry can never create a duplicate.
 
-**Closed a real gap this surfaced**: the existing daily retry cron (`retry-failed-provisioning`) only knew how to retry *self-serve* provisioning (`provisionAvatarStorageSubscription`, which re-resolves its Stripe customer from a `STANDARD`-plan row) — a legacy enterprise has no such row, so a failed legacy subscription attempt would have retried the same wrong way forever. Fixed by (1) persisting `stripeCustomerId` on the failure-path row too (previously only written on success), and (2) branching the cron on the enterprise's `provisioningMode`, retrying legacy rows via a new `retryLegacyAvatarSubscription` that reuses the row's own recorded customer id instead.
+**Closed a real gap this surfaced**: the existing daily retry cron (`retry-failed-provisioning`) only knew how to retry _self-serve_ provisioning (`provisionAvatarStorageSubscription`, which re-resolves its Stripe customer from a `STANDARD`-plan row) — a legacy enterprise has no such row, so a failed legacy subscription attempt would have retried the same wrong way forever. Fixed by (1) persisting `stripeCustomerId` on the failure-path row too (previously only written on success), and (2) branching the cron on the enterprise's `provisioningMode`, retrying legacy rows via a new `retryLegacyAvatarSubscription` that reuses the row's own recorded customer id instead.
 
 **Admin notification, not customer-facing**: a new `SystemEvent` type + `notifyBillingAdmins` call fires once the webhook finishes, reporting success or — the case that actually matters — a partial failure (e.g. one avatar's subscription succeeded, the other didn't), so it's never silently invisible. No email to the client from this path at all.
 
@@ -170,9 +178,9 @@ Checks: typecheck clean, lint 0 errors (4 pre-existing warnings, unchanged), vit
 
 ## Session: Stop a project's old renders from becoming unreachable — 2026-10-05
 
-Editing a multi-scene project's script and generating again never actually overwrote the earlier render at the data layer — `generateProject()` already creates a brand-new `GeneratedVideo` row every time. The problem was purely a navigation dead end: `/dashboard/videos/[id]/page.tsx` unconditionally redirected *every* project-linked video to `/dashboard/videos/projects/[projectId]`, and that project page only ever fetches its single most recent render (`take: 1`). So once a project was regenerated, the earlier render's own URL just bounced to a page now showing the newer one — functionally indistinguishable from the old one being gone, even though its row and stable id were untouched in the database the whole time. Confirmed this live against a real project in the dev DB with 3 past renders: both older ones were completely unreachable through the UI before this fix.
+Editing a multi-scene project's script and generating again never actually overwrote the earlier render at the data layer — `generateProject()` already creates a brand-new `GeneratedVideo` row every time. The problem was purely a navigation dead end: `/dashboard/videos/[id]/page.tsx` unconditionally redirected _every_ project-linked video to `/dashboard/videos/projects/[projectId]`, and that project page only ever fetches its single most recent render (`take: 1`). So once a project was regenerated, the earlier render's own URL just bounced to a page now showing the newer one — functionally indistinguishable from the old one being gone, even though its row and stable id were untouched in the database the whole time. Confirmed this live against a real project in the dev DB with 3 past renders: both older ones were completely unreachable through the UI before this fix.
 
-**Fix**: the page now only redirects to the live project editor when the video being viewed *is* that project's current (most recent) render — one cheap `findFirst` comparison. Any earlier render gets its own stable detail page instead, same as a non-project video already does. Added a small banner there ("An earlier render from the project X. Editing and generating again there won't change this one.") linking forward to the current version, and hid the two actions that assume a single-scene video (Regenerate/Try again, Duplicate and edit — both post to the single-scene `generate-video` endpoint, wrong for a multi-scene project) rather than leaving them there to misbehave.
+**Fix**: the page now only redirects to the live project editor when the video being viewed _is_ that project's current (most recent) render — one cheap `findFirst` comparison. Any earlier render gets its own stable detail page instead, same as a non-project video already does. Added a small banner there ("An earlier render from the project X. Editing and generating again there won't change this one.") linking forward to the current version, and hid the two actions that assume a single-scene video (Regenerate/Try again, Duplicate and edit — both post to the single-scene `generate-video` endpoint, wrong for a multi-scene project) rather than leaving them there to misbehave.
 
 No backend/data changes — this is a pure navigation fix. `VideoDetail`'s own `regenerate()` for ordinary (non-project) videos was already doing the right thing (always creates a new row, navigates to its own new URL) — this brings project-sourced videos to the same standard rather than introducing new behavior.
 
@@ -182,7 +190,7 @@ Checks: typecheck clean, lint 0 errors (4 pre-existing warnings, unchanged), vit
 
 ## Session: Enforce email-verified/legal-acceptance at the API layer, not just pages — 2026-09-29
 
-A gap surfaced by yesterday's legal-acceptance work: `proxy.ts`'s `requireAcceptedLegal`/`requireEmailVerified` gates only protect page navigation. A direct call to the underlying API route bypassed both entirely, regardless of how the account was created. Investigated first, rather than assuming: subscription entitlement is *not* actually part of this gap — `generate-video`, `bookings`, and project-create routes already each do their own fresh `userHasActiveSubscription` DB check independently of proxy.ts, so that part was already solid.
+A gap surfaced by yesterday's legal-acceptance work: `proxy.ts`'s `requireAcceptedLegal`/`requireEmailVerified` gates only protect page navigation. A direct call to the underlying API route bypassed both entirely, regardless of how the account was created. Investigated first, rather than assuming: subscription entitlement is _not_ actually part of this gap — `generate-video`, `bookings`, and project-create routes already each do their own fresh `userHasActiveSubscription` DB check independently of proxy.ts, so that part was already solid.
 
 **Built** `lib/auth/api-guards.ts` — `requireDashboardSession({ requireEmailVerified? })`, meant to replace the bare `const session = await auth(); if (!session?.user) {...}` block already inline in every affected route, not duplicate it. `requireAcceptedLegal` has no admin exemption (mirrors `proxy.ts` exactly — an admin-created account never collects consent, so it's exactly the case this needs to catch); `requireEmailVerified` is opt-in per call site and does exempt admins, matching `proxy.ts`'s own scope precisely (only routes whose page lives under `/dashboard/avatars` or `/dashboard/videos`). Deliberately does **not** fold in subscription checking, to avoid duplicating the checks already done correctly elsewhere.
 
@@ -202,7 +210,7 @@ Every user must accept the Terms and Privacy Policy regardless of how their acco
 
 **Persisted at creation** on the two paths that already collect it: `lib/auth/register-user.ts` (`/signup` and invite-accept) stamps both fields on the new user; `lib/checkout/create-draft.ts` stamps the draft, and `lib/checkout/activate-guest-account.ts` carries those draft timestamps onto the eventual `User` row instead of using `new Date()` at activation time. Admin-created users are deliberately left untouched (`termsAcceptedAt`/`privacyPolicyAcceptedAt` stay null) — they never collect consent, so there's nothing true to stamp.
 
-**Enforcement, not just collection** — the real fix, since patching individual creation paths can never cover every future one: `proxy.ts` gained a `requireAcceptedLegal` gate that redirects *any* signed-in user missing either timestamp to a new `/accept-terms` page before reaching `/dashboard` or `/admin`, regardless of how the account was created. Unlike the existing email-verified/subscription gates, this one applies to admins too — an admin-created account is exactly the gap this closes. `hasAcceptedLegal` is threaded through `authenticateUser` → the JWT (`auth.ts`, refreshed on both sign-in and `session.update()`) → the session, mirroring `hasActiveSubscription`'s existing pattern exactly. `/accept-terms` reuses the existing `LegalAcceptanceField`/PDF-scroll-to-accept component from `/signup`, posts to a new `POST /api/accept-terms`, then calls `useSession().update()` (same pattern as the post-checkout `SubscriptionActivator`) so the redirect target's own gate passes immediately without a fresh login.
+**Enforcement, not just collection** — the real fix, since patching individual creation paths can never cover every future one: `proxy.ts` gained a `requireAcceptedLegal` gate that redirects _any_ signed-in user missing either timestamp to a new `/accept-terms` page before reaching `/dashboard` or `/admin`, regardless of how the account was created. Unlike the existing email-verified/subscription gates, this one applies to admins too — an admin-created account is exactly the gap this closes. `hasAcceptedLegal` is threaded through `authenticateUser` → the JWT (`auth.ts`, refreshed on both sign-in and `session.update()`) → the session, mirroring `hasActiveSubscription`'s existing pattern exactly. `/accept-terms` reuses the existing `LegalAcceptanceField`/PDF-scroll-to-accept component from `/signup`, posts to a new `POST /api/accept-terms`, then calls `useSession().update()` (same pattern as the post-checkout `SubscriptionActivator`) so the redirect target's own gate passes immediately without a fresh login.
 
 **Decided with the user, not assumed**: since no existing account (all 24 in the dev DB, confirmed live) has ever had consent persisted — including ones that legitimately clicked through the checkboxes at signup, before this was tracked — the user chose to leave every existing account unaccepted rather than backfill from `createdAt`. Every current user will see the one-time `/accept-terms` prompt on their next login, not just admin-created ones. This was a deliberate call, not a default.
 
@@ -215,8 +223,9 @@ Follow-up to the same-day avatar/look fixes below. Testing Rachel Scanlon's avat
 **What already existed**: since `adminRole` is just an optional field on the same `User` row (`prisma/schema.prisma:60-68`), any admin account is already a normal dashboard user with its own `avatars` relation, and `canManageAvatars` isn't scoped to a specific target — so an admin could already use the existing Link Avatar flow on their own account. What was missing was a one-click version, and two real blockers: `proxy.ts`'s email-verification and active-subscription gates on the Avatar Studio route, which would have redirected an admin away from their own test before it could start.
 
 **What was built**:
+
 - `proxy.ts` — admins (`user.adminRole`) are now exempt from the `requireEmailVerified` and `requireSubscription` gates on `/dashboard/avatars` and `/dashboard/avatars/[id]/studio`. These exist to protect the consumer-facing flow, not to stop staff testing.
-- `getOrCreateTestAvatarLink()` (`lib/heygen/sync.ts`) — verifies a HeyGen id (reusing `verifyHeygenAvatarId`), then finds-or-creates an `Avatar` row named `[Test] <name>` under the *acting admin's own* account (never another user's — there's no `userId` parameter to misuse), and syncs it immediately so it's usable right away instead of sitting on "pending".
+- `getOrCreateTestAvatarLink()` (`lib/heygen/sync.ts`) — verifies a HeyGen id (reusing `verifyHeygenAvatarId`), then finds-or-creates an `Avatar` row named `[Test] <name>` under the _acting admin's own_ account (never another user's — there's no `userId` parameter to misuse), and syncs it immediately so it's usable right away instead of sitting on "pending".
 - `POST /api/admin/avatars/test-link` — new route, always targets `session.user.id`, returns `{ avatarId, script }` with the script built as `"Hi this is the avatar of <name> from <company>"` (drops the "from <company>" clause when the avatar has no enterprise).
 - A "Test avatar" button next to Sync/Edit/Add look/Remove in the admin avatar panel (`components/admin/avatar-actions.tsx`) — one click links it to the admin's own account and navigates straight to `/dashboard/avatars/<id>/studio?script=...`.
 - The Avatar Studio page and `VideoWorkspace` now accept a `?script=` query param to prefill just the script field (widened `VideoWorkspace`'s `initial` prop to `Partial<WorkspaceInitialValues>` — every field already had its own `??` default, so this was a type change, not new logic).
@@ -310,6 +319,7 @@ User asked to add Google Tag Manager site-wide, then (after confirming a recomme
 Data comes from a new `lib/ga4/client.ts`, modeled directly on `lib/stripe/mrr.ts`'s convention: a lazily-built client from its own env vars (`GA4_PROPERTY_ID`, `GA4_CLIENT_EMAIL`, `GA4_PRIVATE_KEY`), returning a discriminated `{ ok: true, data } | { ok: false, error }` result and never throwing, so a missing/misconfigured credential degrades to a visible "Analytics unavailable" card instead of a crashed page. Pulls last-28-day totals (active users, sessions, page views, avg. engagement time), a 30-day daily-active-users trend, top 8 pages, and top 6 traffic-source channels via GA4 Data API `runReport` calls (`@google-analytics/data`, added as a new dependency). The trend line is rendered by a small new client component, `components/admin/analytics-trend-chart.tsx`, using `recharts` (also newly added — no charting library existed in this repo before).
 
 **Not yet done, and not possible from code**: the actual GA4 property + GTM tag configuration happens in Google's own consoles, not this repo. Still needed before the page shows real data:
+
 1. In Google Tag Manager (tagmanager.google.com, container GTM-P85KFN8F), add a GA4 Configuration tag pointing at a real GA4 property, so traffic actually starts flowing into GA4.
 2. In Google Cloud Console, create a service account, enable the "Google Analytics Data API," and grant that service account **Viewer** access on the GA4 property (via GA4's Admin → Property Access Management).
 3. Set three env vars in deployment (and local `.env`): `GA4_PROPERTY_ID` (the numeric property ID), `GA4_CLIENT_EMAIL` (the service account's email), `GA4_PRIVATE_KEY` (the service account key's private key, with literal `\n` escapes — the code unescapes them at runtime).
@@ -322,7 +332,7 @@ User asked to expand this pass's scope mid-milestone to also cover `/login` and 
 
 **`/contact`**: audited `app/(marketing)/contact/page.tsx`, `components/marketing/contact-form.tsx`, `lib/validations/contact.ts`, `app/api/contact/route.ts`. All 5 fields (name/email/company/phone/message) are required — no optional fields exist — so added a plain "All fields are required" note rather than per-field "(required)" tags. Paired Name/Email and Company/Phone into a 2-column grid on `sm:`+ (Message stays full-width) for a tighter, less wall-of-inputs feel. Added `role="alert"` to the error banner and `role="status"` to the success confirmation — both were plain `div`s with no screen-reader announcement despite `FormMessage` itself already having `aria-live="polite"` from an earlier pass. No backend/validation/submission changes — rate limiting, Zod schema, and the Resend email call in `app/api/contact/route.ts` are all untouched.
 
-**Calendly widget — two follow-up user reports, same root cause**: the inline widget was rendering its own internal scrollbar. First attempt: assumed a pure height problem (Calendly's docs specify a 630px minimum) and set `min-h-157.5` (630px) with `h-[min(78vh,760px)]` to scale with viewport up to a 760px cap. User reported the scrollbar persisted below ~2275px viewport width — a threshold that pointed at Calendly's own internal responsive breakpoint (roughly 1000px of *widget* width, not page height): squeezed into one half of an even `lg:grid-cols-2` split, the widget doesn't reach that width until the viewport itself is very wide, so it falls back to a taller internal layout no reasonable fixed height ever satisfies. Fixed by changing the form+Calendly section from `lg:grid-cols-2` to stacking full-width until a custom `min-[2300px]:grid-cols-2` breakpoint — the widget gets the full `lg:w-[90vw]` container's width at every normal desktop/laptop size, and the side-by-side layout only re-appears on monitors wide enough that even a half column clears Calendly's own threshold. Also removed the `border border-border` around the widget per a direct request — kept `rounded-xl overflow-hidden` for the corner-clipping.
+**Calendly widget — two follow-up user reports, same root cause**: the inline widget was rendering its own internal scrollbar. First attempt: assumed a pure height problem (Calendly's docs specify a 630px minimum) and set `min-h-157.5` (630px) with `h-[min(78vh,760px)]` to scale with viewport up to a 760px cap. User reported the scrollbar persisted below ~2275px viewport width — a threshold that pointed at Calendly's own internal responsive breakpoint (roughly 1000px of _widget_ width, not page height): squeezed into one half of an even `lg:grid-cols-2` split, the widget doesn't reach that width until the viewport itself is very wide, so it falls back to a taller internal layout no reasonable fixed height ever satisfies. Fixed by changing the form+Calendly section from `lg:grid-cols-2` to stacking full-width until a custom `min-[2300px]:grid-cols-2` breakpoint — the widget gets the full `lg:w-[90vw]` container's width at every normal desktop/laptop size, and the side-by-side layout only re-appears on monitors wide enough that even a half column clears Calendly's own threshold. Also removed the `border border-border` around the widget per a direct request — kept `rounded-xl overflow-hidden` for the corner-clipping.
 
 **`/login` and `/signup`**: audited both form components plus `components/legal/legal-acceptance-field.tsx`. Same accessibility gap pattern as `/contact` had: the registered/verified/reset success banners (login) and error banners (both) were plain `div`s with no `role="status"`/`role="alert"`; dismiss (X) buttons on all of these had no `focus-visible` treatment. Fixed all of them consistently. Added a password-requirements hint under signup's password field, worded to exactly mirror `lib/validations/auth.ts`'s real `passwordSchema` rules (8–100 characters, upper+lowercase+digit) — nothing invented. Added `focus-visible` and `role="alert"` to `LegalAcceptanceField`'s buttons/error text too, since it's shared with the invite-acceptance flow as well.
 
@@ -342,11 +352,11 @@ User then asked to revert both changes on `/login` specifically ("looks too bad"
 
 ### Follow-up same session: root-caused and fixed the login/signup-to-footer gap properly
 
-User asked why there was a large visible gap between the login page's content and the marketing footer. Root cause: `<main>` on both `/login` and `/signup` used `flex-1 items-center justify-center` inside the root layout's `flex flex-col` body — that stretches `main` to fill *all* leftover vertical space between the header and the (fairly tall) marketing footer, then centers the short auth card within that entire stretched region. On any screen taller than header+card+footer combined (most screens), that leaves large, variable-sized empty space both above and below the card — the "below" half is what shows up as a big gap right before the footer. This was also the same underlying mechanism the earlier `min-h-screen` change made worse (guaranteeing an even taller region to center within) before it was reverted on `/login`.
+User asked why there was a large visible gap between the login page's content and the marketing footer. Root cause: `<main>` on both `/login` and `/signup` used `flex-1 items-center justify-center` inside the root layout's `flex flex-col` body — that stretches `main` to fill _all_ leftover vertical space between the header and the (fairly tall) marketing footer, then centers the short auth card within that entire stretched region. On any screen taller than header+card+footer combined (most screens), that leaves large, variable-sized empty space both above and below the card — the "below" half is what shows up as a big gap right before the footer. This was also the same underlying mechanism the earlier `min-h-screen` change made worse (guaranteeing an even taller region to center within) before it was reverted on `/login`.
 
 **Fix, applied to both `/login` and `/signup`** for consistency (signup still had the more exaggerated `min-h-screen` version of the same issue): replaced `flex flex-1 items-center justify-center` with fixed vertical padding (`py-16 sm:py-24`) — `main` now sizes to its actual content plus a consistent, predictable gap, rather than stretching to fill whatever space happens to be left before the footer. `/signup` keeps its `relative overflow-hidden` (needed for its decorative gradient blobs, untouched by this fix) and its blur/gradient accents; `/login` remains exactly as it was before any of today's decorative or centering changes.
 
-**Bug introduced and fixed while making this change**: first attempt wrote the explanatory comment as a JSX `{/* ... */}` block placed directly between `return (` and the opening `<main>` tag — invalid, since a bare `{/* */}` can only appear as a child *within* an element, not floating before the JSX root itself. This produced real parse errors (`tsc`: `')' expected`; `eslint`: `Parsing error`) on both files. Fixed by converting both to plain `//` line comments placed above `return (`, matching how comments already precede JSX elsewhere in this codebase.
+**Bug introduced and fixed while making this change**: first attempt wrote the explanatory comment as a JSX `{/* ... */}` block placed directly between `return (` and the opening `<main>` tag — invalid, since a bare `{/* */}` can only appear as a child _within_ an element, not floating before the JSX root itself. This produced real parse errors (`tsc`: `')' expected`; `eslint`: `Parsing error`) on both files. Fixed by converting both to plain `//` line comments placed above `return (`, matching how comments already precede JSX elsewhere in this codebase.
 
 **Checks**: `npm run typecheck` clean, `npm run lint` → 0 errors (3 pre-existing warnings, unchanged), `npx vitest run` → 111/111 passing, `npx next build` → clean. Live-checked both `/login` and `/signup` return 200 and confirmed via response HTML that `flex-1 items-center` is gone and `py-16 sm:py-24` is present.
 
@@ -378,11 +388,12 @@ page (checkout.stripe.com) can't be restyled from this codebase at all —
 its branding (logo, colors, button style) is configured in the Stripe
 Dashboard under Settings → Branding, not in code, and this project
 deliberately stays on hosted Checkout rather than embedding Stripe
-Elements (see the earlier same-day discussion in this file). What *is*
+Elements (see the earlier same-day discussion in this file). What _is_
 fully ours to redesign is the review page immediately before Stripe
 (`app/checkout`) — that's what this session's changes target.
 
 **What changed**:
+
 - **`app/checkout/layout.tsx`** (new) — a minimal sticky header shared by
   `/checkout` and `/checkout/success`: just `SiteLogo` (left) and
   `ThemeToggle` (right), same dark bar/height (`HEADER_HEIGHT`,
@@ -452,7 +463,7 @@ exact same string `MarketingHeader` uses —
 `mx-auto w-full items-center justify-between px-4 sm:px-6 lg:w-[90vw] lg:px-0`
 — not a visual approximation of it. Left a comment explaining why an
 approximate match isn't good enough here. The checkout page's own
-*content* below the header (the two-column cards) intentionally stays at
+_content_ below the header (the two-column cards) intentionally stays at
 its own narrower `max-w-4xl` reading width — a full-width edge-based
 header with a narrower centered content column beneath it is a normal,
 deliberate pattern, not an inconsistency; only the header itself needs to
@@ -471,6 +482,7 @@ Business policy: an abandoned guest Mid Market / Small Business checkout
 haven't converted.
 
 **Discussed and decided before implementing** (asked, not assumed):
+
 - Considered replacing the Stripe Checkout redirect with an embedded
   Stripe Payment Element on our own domain. Recommended staying with the
   redirect: `@stripe/stripe-js` is already an installed-but-unused
@@ -497,6 +509,7 @@ haven't converted.
   not just the local DB row.
 
 **What changed**:
+
 - **`prisma/schema.prisma`** — `CheckoutDraft` gained `reminder2dSentAt`/
   `reminder7dSentAt` (idempotency for the cron), and `expiresAt`'s meaning
   changed (comment updated) from a 24h Stripe-session TTL to the 30-day
@@ -573,18 +586,18 @@ User asked what happens if someone with the same email starts a fresh
 checkout (not via a resume link) more than 7 days after an earlier
 abandoned attempt. Traced it through: `createCheckoutDraft` only checked
 whether the email belonged to a real `User`, never whether an older
-*draft* for that email already existed — so a second, fully independent
+_draft_ for that email already existed — so a second, fully independent
 `CheckoutDraft` row would get created, leaving the old one to sit until
 its own 30-day purge. Worse: `guest-checkout-session` never re-checks for
 an existing `User` at session-creation time (only `create-draft.ts` does,
-at draft-creation time), so if the *new* draft converted first, the old
+at draft-creation time), so if the _new_ draft converted first, the old
 draft's still-live resume link could still generate a fresh Stripe
 session and let them pay a second time — only caught after the fact, by
 `activateGuestAccountForDraft`'s existing `FAILED`/manual-review path,
 by which point Stripe has already charged them.
 
 User's call: a new draft for an email should override (delete) any older
-*still-abandoned* draft for that email, including deleting its Stripe
+_still-abandoned_ draft for that email, including deleting its Stripe
 Customer — not leave it sitting around as a stale, exploitable link.
 
 **Fix**: extracted `lib/checkout/delete-draft.ts`'s
@@ -594,7 +607,7 @@ had — that file now calls the shared helper too, no behavior change
 there). `lib/checkout/create-draft.ts` gained
 `overrideStaleDraftsForEmail(email, excludeDraftId?)`, called from both
 `createCheckoutDraft` and `updateCheckoutDraft` right before the actual
-write — deliberately placed *after* every validation/rejection check, so
+write — deliberately placed _after_ every validation/rejection check, so
 a submission that's itself going to fail never destroys the old draft it
 would have replaced. Like the reminder/purge logic, this only ever
 touches drafts that aren't `COMPLETED` and don't have a real
@@ -638,11 +651,11 @@ added this same session) treating "has a `stripeSubscriptionId`" as the
 signal for "this draft represents a real, already-paid subscription —
 never remind, resume, or delete it." `activate-guest-account.ts`'s
 existing FAILED branch (fires when the buyer's email got registered as a
-real `User` *after* payment succeeded but *before* the webhook could
+real `User` _after_ payment succeeded but _before_ the webhook could
 attach it — a "needs manual review" state, not an abandoned checkout)
 only ever set `status: "FAILED"`, never the `stripeSubscriptionId` it
 already had in hand as a parameter. Since `guest-checkout-session`'s
-generic Stripe-API-error catch block *also* sets `status: "FAILED"` for
+generic Stripe-API-error catch block _also_ sets `status: "FAILED"` for
 an entirely different, genuinely-abandoned-nothing-was-charged case,
 `status` alone can't distinguish the two — meaning, until this fix, a
 row representing money Stripe had already taken could have been emailed
@@ -797,10 +810,11 @@ is unrelated and still unresolved.
 
 Asked to act as a senior UI/UX engineer and fix the UI/UX of the whole
 public site. Given the scope, ran three parallel Explore agents (homepage
-+ pricing; the other 8 marketing pages; shared chrome/theme/auth pages)
-to audit before touching code, then a written plan (Milestones A/B/C)
-approved before implementing — same Plan Mode discipline as prior
-large-restructure sessions.
+
+- pricing; the other 8 marketing pages; shared chrome/theme/auth pages)
+  to audit before touching code, then a written plan (Milestones A/B/C)
+  approved before implementing — same Plan Mode discipline as prior
+  large-restructure sessions.
 
 **What the audit actually found** (not just cosmetic nitpicks): a live
 pricing contradiction ($899 vs $499 for the same "starting price" on
@@ -813,6 +827,7 @@ keyboard/screen-reader gaps in the nav and marquee carousel.
 
 **Fixed, milestone by milestone** (full detail in
 `updates/2026-09-07-public-site-uiux-pass.md`):
+
 - **Correctness**: pricing/stat contradictions resolved; Corporate's
   mislabeled "Book Now" → "Contact Sales"; 4 coming-soon pages and Press
   given real "get in touch" links/CTAs; Contact page's actually-stacked
@@ -971,6 +986,7 @@ $499/mo 24mo), all AUD/monthly. The 4 resulting real price IDs went into
 `STRIPE_ENTERPRISE_PRICE_ID` already use.
 
 **What changed:**
+
 - `app/api/stripe/checkout-session/route.ts` — extended (not replaced):
   `resolvePriceId()` replaces the old flat `PLAN_PRICE_MAP`, branching on
   `billingTerm` for the two new plan types; `MID_MARKET`/`SMALL_BUSINESS`
@@ -1009,14 +1025,17 @@ $499/mo 24mo), all AUD/monthly. The 4 resulting real price IDs went into
   `Record<PlanType, number>` both needed the two new enum values added).
 
 **Verification:**
+
 ```
 npm run lint      → 0 errors, 3 pre-existing warnings (unchanged)
 npm run typecheck → clean
 npm test           → 69/69 passing
 npx next build     → clean (with all 6 Stripe price env vars set)
 ```
+
 Went well beyond markup-level checks given real payment infrastructure is
 involved:
+
 - Confirmed all 4 new Stripe prices directly via the Stripe API
   (`prices.retrieve`) — correct amount, currency, monthly interval, active.
 - Full authenticated end-to-end run against the real dev server: created a
@@ -1027,7 +1046,7 @@ involved:
   `Subscription` row in the DB had the correct `planType`/`billingTerm`/
   `status`/`ownerType`, then cleaned up (deleted the Stripe test customer,
   the DB rows, and the test user) — no real card was ever entered, Stripe
-  Checkout *session creation* alone doesn't charge anything.
+  Checkout _session creation_ alone doesn't charge anything.
 - Confirmed via curl that unauthenticated `/dashboard/checkout` correctly
   redirects to `/login` (existing middleware, no gap), and that the
   pricing page's rendered HTML has the correct `signup?callbackUrl=...`
@@ -1036,9 +1055,10 @@ involved:
   in this session was still running and had stale `.env` (Next only reads
   env vars at boot), causing a false-looking 500 on first attempt — `lsof`
   failed to actually kill it under Git Bash on Windows; `taskkill /PID
-  <pid> /F` was needed. Not a code bug, but worth knowing for next time.
+<pid> /F` was needed. Not a code bug, but worth knowing for next time.
 
 **Not done / next (explicitly out of scope, per the approved plan):**
+
 - Avatar-count enforcement — nothing limits/tracks per-plan avatar counts
   for any plan today; this pass only displays the number.
 - Contract-term enforcement — `billingTerm` is recorded, not enforced
@@ -1054,6 +1074,7 @@ involved:
 
 Follow-up, same conversation. Two more adjustments to the newsletter form
 just added:
+
 1. Moved it from its own full-width block below the three-column grid
    into the **same column as Social**, directly below the social links —
    `components/marketing/marketing-footer.tsx`'s Social `<div>` now
@@ -1067,19 +1088,21 @@ just added:
 3. Relabeled: `components/marketing/newsletter-form.tsx`'s label restyled
    to match the `<h3>` heading treatment already used for the
    Company/Navigation/Social column titles (`text-sm font-semibold
-   text-foreground`, was `text-sm font-medium text-muted-foreground`), and
+text-foreground`, was `text-sm font-medium text-muted-foreground`), and
    its text changed from "Get product updates in your inbox" to
    "Subscribe to our newsletter from the CEO". Removed a now-redundant
    `mt-3` on the input row since the label's own `mb-3` already provides
    that spacing.
 
 **Verification:**
+
 ```
 npm run lint      → 0 errors, 3 pre-existing warnings (unchanged)
 npm run typecheck → clean
 npm test           → 69/69 passing
 npx next build     → clean
 ```
+
 Confirmed via the real rendered HTML from the dev server: byte-offset
 ordering shows the form's `id="sib-form"` now appears after the "Social"
 heading (not after the whole 3-column grid), the new label text is
@@ -1092,6 +1115,7 @@ asked for it in the footer, below the Social column, restyled to match
 the site rather than Brevo's default look.
 
 **What changed:**
+
 - `next.config.ts` — CSP `form-action` directive extended from `'self'`
   to `'self' https://*.sibforms.com`. The form does a plain native POST
   (no fetch/XHR, no client JS) directly to Brevo's forms host, so this
@@ -1112,16 +1136,18 @@ the site rather than Brevo's default look.
   it's a plain server-rendered form, so the footer stays a server
   component.
 - `components/marketing/marketing-footer.tsx` — renders `<NewsletterForm
-  />` in its own block below the Company/Navigation/Social grid, above the
+/>` in its own block below the Company/Navigation/Social grid, above the
   copyright bar.
 
 **Verification:**
+
 ```
 npm run lint      → 0 errors, 3 pre-existing warnings (unchanged)
 npm run typecheck → clean
 npm test           → 69/69 passing
 npx next build     → clean
 ```
+
 Confirmed via the real rendered HTML from the dev server that every
 functionally-required piece survived the restyle: `id="sib-form"`, the
 exact Brevo `action` URL, `name="EMAIL"`, and all three hidden/bookkeeping
@@ -1129,6 +1155,7 @@ fields (`email_address_check`, `locale=en`, `html_type=simple`) are all
 present in the actual output, not just in the source.
 
 **Not done / next:**
+
 - Did not test an actual live submission against Brevo's endpoint (would
   create a real subscriber in the client's Brevo list, not something to
   do without asking first) — verified the markup is structurally correct
@@ -1146,12 +1173,14 @@ section `backgroundImage` URL changed from `/contact-bg.jpg` to
 `/contact-bg.avif`, no other changes.
 
 **Verification:**
+
 ```
 npm run lint      → 0 errors, 3 pre-existing warnings (unchanged)
 npm run typecheck → clean
 npm test           → 69/69 passing
 npx next build     → clean
 ```
+
 Confirmed via the real rendered HTML and a direct request to the dev
 server: the page references `/contact-bg.avif` and that file serves with
 a 200.
@@ -1187,6 +1216,7 @@ Perspective" by Masood Aslami — and downloaded it directly from Pexels'
 CDN (`public/contact-bg.jpg`, 1920×1280, 381KB).
 
 **What changed** (`app/(marketing)/contact/page.tsx`):
+
 - Header `<h1>` copy updated to "We'd love to hear from you" (from "Talk
   to our team").
 - New "Our offices" section: a parallax background band using `bg-fixed`
@@ -1197,17 +1227,20 @@ CDN (`public/contact-bg.jpg`, 1920×1280, 381KB).
   opacity over the photo) showing the real office locations above.
 
 **Verification:**
+
 ```
 npm run lint      → 0 errors, 3 pre-existing warnings (unchanged)
 npm run typecheck → clean
 npm test           → 69/69 passing
 npx next build     → clean
 ```
+
 Confirmed via the real rendered HTML from the dev server: all three city
 names and their real addresses/status render correctly, the `bg-fixed`
 class is present, and `/contact-bg.jpg` serves with a 200.
 
 **Not done / next:**
+
 - Did not attempt to restructure `ContactForm`/the contact Zod schema to
   match the Wix form's exact field split (first/last name, optional
   phone) — our existing single-`name` field plus `companyName` is a
@@ -1227,27 +1260,31 @@ previously a single child inside the same `max-w-5xl` container as the
 headline/CTA text, so it could never grow wider than that (1024px)
 regardless of screen size. Split it into its own container, independent
 of the text column below it:
+
 - Below `lg`: unchanged — `max-w-5xl` with the same padding as the text,
   `aspect-21/9` sizing (so mobile/tablet keep exactly the look from the
   last two sessions).
 - At `lg` and up: `lg:max-w-none lg:px-0` on the outer wrapper (drops the
   1024px cap and matching padding), `lg:aspect-auto lg:h-[80vh]
-  lg:w-[80vw]` on the image itself (drops the aspect-ratio-driven sizing
+lg:w-[80vw]` on the image itself (drops the aspect-ratio-driven sizing
   in favor of explicit viewport-relative dimensions, then centers via the
   existing `mx-auto`).
 
 **Verification:**
+
 ```
 npm run lint      → 0 errors, 3 pre-existing warnings (unchanged)
 npm run typecheck → clean
 npm test           → 69/69 passing
 npx next build     → clean
 ```
+
 Confirmed via the real rendered HTML from the dev server that
 `lg:h-[80vh]`, `lg:w-[80vw]`, and `lg:max-w-none` are all present on the
 correct elements.
 
 **Not done / next:**
+
 - No real browser screenshot (same environment limitation as every UI
   change today) — worth a direct look on an actual desktop-width window,
   since viewport-unit sizing is exactly the kind of thing that's hard to
@@ -1275,6 +1312,7 @@ the 1280×720 variant instead (`public/book-meeting.mp4`, 3.8MB) by
 checking Pexels' predictable video-file naming pattern for smaller sizes.
 
 **What changed** (`app/(marketing)/page.tsx`):
+
 - **Hero**: reordered so the rounded image banner (added last session)
   now comes first, with the headline/subline/CTAs below it — matches the
   Wix reference's actual image-then-heading order. No color/copy changes,
@@ -1284,16 +1322,18 @@ checking Pexels' predictable video-file naming pattern for smaller sizes.
   rounded container matching the site's established corner-rounding
   convention. Autoplaying, looped, muted, `playsInline` (standard for a
   background-style decorative video). Hover motion — `hover:scale-105
-  transition-transform duration-300` — done in pure CSS/Tailwind, no
+transition-transform duration-300` — done in pure CSS/Tailwind, no
   client-side JS needed, so the page stays a server component.
 
 **Verification:**
+
 ```
 npm run lint      → 0 errors, 3 pre-existing warnings (unchanged)
 npm run typecheck → clean
 npm test           → 69/69 passing
 npx next build     → clean
 ```
+
 Confirmed via the real rendered HTML and a direct request to the running
 dev server: the video element and its `hover:scale-105` class are present,
 `/book-meeting.mp4` serves with a 200 and is permitted by the existing CSP
@@ -1303,6 +1343,7 @@ now appears before the `<h1>` element, confirming the reorder actually
 took effect rather than just looking right by coincidence.
 
 **Not done / next:**
+
 - Hero photo licensing (the background image inside the rounded banner,
   separate from this session's video) — still pending from an earlier
   session.
@@ -1319,6 +1360,7 @@ page's light/dark rhythm to be re-balanced accordingly (also confirmed:
 holistic pass, not just swap the two dark bands 1:1).
 
 **What changed** (`app/(marketing)/page.tsx`):
+
 - **Hero**: background `#333333` → `#FFFFFF`. Since white text over a
   photo backdrop no longer made sense on a white section, restructured the
   composition from "full-viewport text overlaid on a dark photo backdrop"
@@ -1346,12 +1388,14 @@ holistic pass, not just swap the two dark bands 1:1).
   two former-dark bookend sections, not the middle content.
 
 **Verification:**
+
 ```
 npm run lint      → 0 errors, 3 pre-existing warnings (unchanged)
 npm run typecheck → clean
 npm test           → 69/69 passing
 npx next build     → clean
 ```
+
 Confirmed via the real rendered HTML: hero's `background-color:#FFFFFF`
 and Final CTA's `background-color:#4C9997` are both present, the primary
 buttons' colors are correctly inverted in each section, the established
@@ -1360,6 +1404,7 @@ values (`#333333`/`#4C9997`/`#FFFFFF`) appear as literal inline colors
 anywhere on the page.
 
 **Not done / next:**
+
 - Hero photo licensing — still pending the user's confirmation of the Wix
   image's actual source URL (unrelated to this color change; the same
   placeholder `hero-bg.jpg` is used either way).
@@ -1377,15 +1422,16 @@ Wix hero photo's license. Searched for the credited photographer, "Vitaly
 Gariev" — confirmed an active Unsplash/Pexels contributor
 (`@silverkblack`), and photos on those platforms carry the permissive
 Unsplash License (free for commercial use, no permission required). This
-makes it *likely* the Wix hero photo is sourced from one of those
+makes it _likely_ the Wix hero photo is sourced from one of those
 libraries via Wix's own stock-photo integration, but it isn't
-*confirmed* — text-based fetches of the Wix site can't retrieve the actual
+_confirmed_ — text-based fetches of the Wix site can't retrieve the actual
 image file to verify it's the same photo. Asked the user to grab the
 direct image URL from the Wix editor so it can be confirmed against
 `images.unsplash.com`/`images.pexels.com` before using it directly; still
 pending, not resolved this session.
 
 **What changed** (`app/(marketing)/page.tsx`, hero section only):
+
 - **Rounded image frame**: the hero photo layer (background image +
   vignette + ambient tint, previously all `absolute inset-0` spanning the
   full section edge-to-edge) is now wrapped in a single inset container —
@@ -1412,18 +1458,21 @@ pending, not resolved this session.
   question above), every other section.
 
 **Verification:**
+
 ```
 npm run lint      → 0 errors, 3 pre-existing warnings (unchanged)
 npm run typecheck → clean
 npm test           → 69/69 passing
 npx next build     → clean
 ```
+
 Confirmed via the real rendered HTML: the new `rounded-[2rem]`/
 `rounded-[2.5rem]` classes are present, the "Contact Sales" link renders
 with the correct `href`, the established headline text is unchanged, and
 the same `#333333`/`#4C9997` hex values are still what's rendered.
 
 **Not done / next:**
+
 - Hero photo licensing — waiting on the user to confirm the Wix image's
   actual source URL.
 - No real browser screenshot (same environment limitation as every UI
@@ -1480,17 +1529,20 @@ copy/structure from the earlier Starlink and jargon-simplification passes,
 the hero image.
 
 **Verification:**
+
 ```
 npm run lint      → 0 errors, 3 pre-existing warnings (unchanged)
 npm run typecheck → clean
 npm test           → 69/69 passing
 npx next build     → clean
 ```
+
 Confirmed via the real rendered HTML from the dev server: the new
 Speak/Read/Write section and its three labels render, and the exact same
 `#333333`/`#4C9997` hex values are still what's rendered.
 
 **Not done / next:**
+
 - Hero photo — still the existing `public/hero-bg.jpg`, pending either a
   properly licensed file from the client or a decision to source one
   separately.
@@ -1525,12 +1577,14 @@ Small follow-up, same day. Two changes to `app/(marketing)/page.tsx`:
    "using AI avatars").
 
 **Verification:**
+
 ```
 npm run lint      → 0 errors, 3 pre-existing warnings (unchanged)
 npm run typecheck → clean
 npm test           → 69/69 passing
 npx next build     → clean
 ```
+
 Confirmed via the real rendered HTML: the avatar showcase section and its
 sample names are gone entirely (zero matches, not just visually hidden),
 a case-insensitive search for "deploy" across the whole rendered homepage
@@ -1556,12 +1610,14 @@ Small follow-up, same day. Two changes:
    styling from the earlier Starlink-structure pass, copy only.
 
 **Verification:**
+
 ```
 npm run lint      → 0 errors, 3 pre-existing warnings (unchanged)
 npm run typecheck → clean
 npm test           → 69/69 passing
 npx next build     → clean
 ```
+
 Confirmed via the real rendered HTML from the dev server: "Learn More with
 a 15min meeting" no longer appears anywhere, all 3 pricing tiers now render
 "Book Now" (this component is shared, so `/pricing` picked it up too, not
@@ -1584,6 +1640,7 @@ everything else.
 hero): applied one consistent set of structural changes across Stats,
 Features, How it works, Avatar showcase, Use cases, Pricing, Book a demo,
 and Final CTA:
+
 - **Removed the thin `border-b border-border` divider** between every
   section, relying on background-color alternation (`bg-background`/
   `bg-muted`, unchanged tokens) for separation instead — closer to
@@ -1610,12 +1667,14 @@ and Final CTA:
   header nav, the hero (already done), and every non-homepage page.
 
 **Verification:**
+
 ```
 npm run lint      → 0 errors, 3 pre-existing warnings (unchanged)
 npm run typecheck → clean
 npm test           → 69/69 passing (unchanged)
 npx next build     → clean
 ```
+
 Started the real dev server and fetched the actual rendered homepage HTML:
 confirmed the new heading-scale class string appears across the restyled
 sections, confirmed the new short copy renders, confirmed the only
@@ -1624,6 +1683,7 @@ untouched) header, and confirmed the exact same `#333333`/`#4C9997` hex
 values are still what's rendered.
 
 **Not done / next:**
+
 - Still homepage-only, by design — `/solutions`, `/solutions/small-business`,
   `/pricing`, `/contact`, and the stub pages retain their pre-existing
   layout density, pending a decision on whether to extend this further.
@@ -1648,6 +1708,7 @@ or font — this is a structure/layout-only change, reusing the exact hex
 values and Montserrat setup from earlier sessions today.
 
 **What changed** (`app/(marketing)/page.tsx`, hero section only):
+
 - Full-viewport height (`min-h-screen`) instead of the previous
   `min-h-150 lg:min-h-170` — the hero now dominates the initial view the
   way Starlink's does.
@@ -1659,7 +1720,7 @@ values and Montserrat setup from earlier sessions today.
   import were deleted outright per this repo's own convention (don't leave
   orphaned code) — recoverable from git history if wanted elsewhere later.
 - Headline size roughly doubled proportionally (`text-4xl sm:text-5xl
-  lg:text-6xl` → `text-6xl sm:text-7xl lg:text-8xl`), tighter leading.
+lg:text-6xl` → `text-6xl sm:text-7xl lg:text-8xl`), tighter leading.
 - Dropped the small "AI-powered video avatars for business" pill badge —
   Starlink's hero pattern doesn't use an eyebrow tag above the headline.
 - Body copy trimmed from a two-sentence paragraph to one short line ("One
@@ -1681,12 +1742,14 @@ values and Montserrat setup from earlier sessions today.
   all exactly as they were before this session.
 
 **Verification:**
+
 ```
 npm run lint      → 0 errors, 3 pre-existing warnings (unchanged)
 npm run typecheck → clean
 npm test           → 69/69 passing (unchanged)
 npx next build     → clean
 ```
+
 Started the real dev server and fetched the actual rendered homepage HTML:
 confirmed the new `text-8xl` heading class and the new short subline are
 present, confirmed the old badge text and "Sign in to portal" both return
@@ -1695,6 +1758,7 @@ confirmed the exact same `#333333`/`#4C9997` hex values are still what's
 rendered — nothing about the palette shifted.
 
 **Not done / next:**
+
 - This is a preview of one section only — the rest of the homepage (Stats
   through Final CTA) still uses the pre-existing layout/density, by design,
   pending feedback from the user's boss on whether the hero direction is
@@ -1711,7 +1775,7 @@ questions first. Went through `AskUserQuestion` + a written, user-approved
 plan (`C:\Users\milan\.claude\plans\validated-petting-honey.md`) before any
 code, since this touched nav structure, pricing (real dollar figures), and
 several new pages — confirmed: full rebuild (not just pricing); write real
-YouMimic copy matching the Wix draft's section *structure*, not its literal
+YouMimic copy matching the Wix draft's section _structure_, not its literal
 unedited Wix placeholder sentences; the 5 pricing tiers/dollar amounts are
 real and approved to publish as-is; the 5 new footer pages (Press/Dataroom/
 AI Ethics/Media Center/Careers, none of which have real content anywhere,
@@ -1723,6 +1787,7 @@ testimonial slot became an unattributed use-case scenario instead of an
 invented named quote.
 
 **What changed:**
+
 - `components/marketing/marketing-nav.tsx` — added a Solutions dropdown
   (new shadcn `dropdown-menu` component, `npx shadcn add dropdown-menu` —
   this project's UI kit is Base UI-flavored, so `DropdownMenuItem` needed
@@ -1745,8 +1810,8 @@ invented named quote.
   `MarketingNav`). This same component is shared by `/pricing` and the
   homepage's embedded Pricing section, so both picked up the new tiers
   automatically. **Flagged for the user, not silently "fixed"**: Mid Market
-  gets *fewer* avatars on the longer 24-month term while Small Business
-  gets *more* — an asymmetry that might be a typo on the source site, but
+  gets _fewer_ avatars on the longer 24-month term while Small Business
+  gets _more_ — an asymmetry that might be a typo on the source site, but
   implemented exactly as confirmed real.
 - `app/(marketing)/solutions/small-business/page.tsx` (new) — the Wix
   draft's Small Business Solutions page, restructured with real copy: hero,
@@ -1786,6 +1851,7 @@ invented named quote.
   booking system — reused the Calendly integration already there.
 
 **Verification:**
+
 ```
 npm run lint      → 0 errors, 3 pre-existing warnings (unchanged)
 npm run typecheck → clean (after fixing the asChild → render prop issue
@@ -1793,6 +1859,7 @@ npm run typecheck → clean (after fixing the asChild → render prop issue
 npm test           → 69/69 passing (unchanged — no test-covered code touched)
 npx next build     → clean; all 9 new/changed marketing routes compiled
 ```
+
 Started the real dev server (no `chromium-cli`/Playwright/Puppeteer
 available in this environment, same limitation as the brand-palette
 session) and curl-checked every new/changed route for a 200: `/`,
@@ -1811,6 +1878,7 @@ page text, not a real rendering bug — checked by counting actual `<footer>`
 elements, which was 1).
 
 **Not done:**
+
 - Twitter/X and YouTube URLs — omitted, not guessed; add them to
   `marketing-footer.tsx`'s `allSocialLinks` array whenever real ones exist.
 - No real content for Dataroom/AI Ethics/Media Center/Careers beyond the
@@ -1855,7 +1923,7 @@ found three areas in different states, all fixed:
    `#000000` foreground instead of `#333333`, a custom off-white background
    instead of `#EDEDED`, oklch approximations instead of the exact teal hex.
    Also a real bug: a later `:root` block put `'Avenir Next', 'Avenir'`
-   *ahead of* Montserrat in `--font-sans`, so Montserrat silently lost on
+   _ahead of_ Montserrat in `--font-sans`, so Montserrat silently lost on
    any device that had those fonts installed (common on Mac).
 2. **Marketing site** (`app/(marketing)/page.tsx`,
    `app/(marketing)/solutions/page.tsx`) — most sections already used the
@@ -1876,6 +1944,7 @@ found three areas in different states, all fixed:
    literal values fixed.
 
 **What changed:**
+
 - `app/globals.css` — light-mode `--foreground`/`--card-foreground`/
   `--popover-foreground` → `#333333`; `--background`/`--secondary`/`--muted`
   → `#EDEDED`; `--card`/`--popover` → `#FFFFFF`; `--primary`/`--accent`/
@@ -1910,11 +1979,13 @@ found three areas in different states, all fixed:
   standard practice, not a gap.
 
 **Verification:**
+
 ```
 npm run lint      → 0 errors, 3 pre-existing warnings (unchanged)
 npm run typecheck → clean
 npx next build     → clean
 ```
+
 Grepped the whole repo for every old-palette hex (`604B33`, `608982`,
 `60918C`, `191818`, `9AB5C7`, `ECEAE9`, `F7F6F5`, `5f5a5a`, `ACC8CE`,
 `e3e0de`, `f4f3f2`) — zero remaining occurrences. Started the real dev
@@ -1931,6 +2002,7 @@ rendered two email templates (one via `EmailLayout`, one hand-rolled) with
 no old-palette hex appears in the output.
 
 **Not done:**
+
 - No real browser screenshot (tooling unavailable in this environment) —
   recommend a manual visual check, or running `/run-skill-generator` to set
   up `chromium-cli`/Playwright for this project if visual UI verification
@@ -1962,6 +2034,7 @@ completion, so blocking "the request that pushes someone over" requires an
 upfront estimate); and limits keyed off the existing `PlanType` enum.
 
 **What changed:**
+
 - `prisma/schema.prisma` — new `UsageLedgerEntry` model + `UsageLedgerStatus`
   enum (`RESERVED`/`RECONCILED`/`RELEASED`), migration
   `20260831093706_add_usage_ledger`. `videoId` is nullable with
@@ -2021,6 +2094,7 @@ upfront estimate); and limits keyed off the existing `PlanType` enum.
   no mocking needed for those).
 
 **Verification:**
+
 ```
 npm run lint      → 0 errors, 3 pre-existing warnings (unchanged)
 npm run typecheck → clean (after `npx prisma generate` — migrate dev applied
@@ -2029,6 +2103,7 @@ npm run typecheck → clean (after `npx prisma generate` — migrate dev applied
 npm test           → 69/69 passing (25 new)
 npx next build     → clean
 ```
+
 Also ran a throwaway-row verification script directly against the dev DB
 (`npx tsx --env-file=.env`, same pattern as every other DB verification this
 session) covering the full lifecycle without ever calling the live HeyGen
@@ -2038,6 +2113,7 @@ still count toward the period sum; reserve → release → confirmed the sum
 returns to exactly its pre-reservation value and the row is `RELEASED`.
 
 **Not done (by design — see the plan file):**
+
 - Real credit-per-engine and per-plan limit numbers — currently high
   placeholders, waiting on the product owner.
 - Milestone 2 (usage visibility in the UI — showing credits-used-vs-limit
@@ -2056,6 +2132,7 @@ First pass deleted only the local DB row; the user then asked to also
 delete it from HeyGen's side so it's actually gone from both places.
 
 **What changed:**
+
 - `app/api/dashboard/videos/[id]/route.ts` (new) — `DELETE` handler,
   scoped to the authenticated user's own videos (`findFirst` with
   `userId` in the `where`, 404 if not found/not owned). Calls
@@ -2065,7 +2142,7 @@ delete it from HeyGen's side so it's actually gone from both places.
   `warning` string so the user isn't left thinking it's gone from both
   places when it isn't), then deletes the `GeneratedVideo` row.
 - `lib/heygen.ts` — added `deleteHeyGenVideo(videoId)`, `DELETE
-  /v3/videos/{video_id}`. **Correction to an earlier session's
+/v3/videos/{video_id}`. **Correction to an earlier session's
   assumption:** this endpoint is not listed on HeyGen's docs site (the
   reference page 404s), and the original `createHeyGenVideo` comment
   claimed no delete API existed — that was wrong. Confirmed live with a
@@ -2084,12 +2161,14 @@ delete it from HeyGen's side so it's actually gone from both places.
   and couldn't show an inline warning.
 
 **Verification:**
+
 ```
 npm run lint      → 0 errors, 3 pre-existing warnings (unchanged)
 npm run typecheck → clean
 npm test           → 44/44 passing
 npx next build     → clean, route listed: ƒ /api/dashboard/videos/[id]
 ```
+
 Verified `deleteHeyGenVideo()` and the full route logic against the real
 dev DB and the real HeyGen API using only fake, well-formed video ids
 (never a real one — see [[heygen-safe-api-probing]] memory): confirmed
@@ -2124,11 +2203,11 @@ it as a discriminated object: `{"engine": {"type": "avatar_iii"}}`, not
 **Important — an unintended side effect while diagnosing this:** the
 second live probe (`{"engine": {"type": "avatar_iii"}}`, otherwise a
 fully valid body reusing the user's real Tom Kenyon avatar) unexpectedly
-*succeeded* rather than failing validation as intended, creating a real
+_succeeded_ rather than failing validation as intended, creating a real
 HeyGen video generation job (video_id `0fee583eba3b3dec4fc04c3b38a3e93e`,
 script "test"). Told the user immediately, before finishing the fix —
 they may want to check/delete it from their HeyGen dashboard; this app
-has no delete-video capability to do it from here. All *subsequent*
+has no delete-video capability to do it from here. All _subsequent_
 verification in this session used a deliberately-fake `avatar_id` instead,
 so the request fails validation for an unrelated, safe reason
 (`avatar_not_found`) before ever reaching real generation — same
@@ -2185,11 +2264,12 @@ since they're the same underlying change (can't compute cost without
 knowing which engine was actually used per video).
 
 **Schema** — two additive migrations:
+
 - `VideoEngine` enum (`AVATAR_III`/`AVATAR_IV`/`AVATAR_V`) +
   `GeneratedVideo.engine`, `@default(AVATAR_IV)`. That default is a real
   historical fact for backfilling existing rows (every generation before
   this field existed used HeyGen's own default, confirmed Avatar IV), not
-  a placeholder — the *application's* default going forward is Avatar III
+  a placeholder — the _application's_ default going forward is Avatar III
   instead, set at the validation/UI layer.
 - `GeneratedVideo.durationSeconds` (`Float?`) and `.estimatedCostCents`
   (`Int?`, matching `Payment.amount`'s existing cents convention) — both
@@ -2207,7 +2287,7 @@ expose these via the API and can change them without notice) and
 investigation.
 
 **`lib/heygen.ts`** — `createHeyGenVideo` now requires and sends an
-`engine` param (previously omitted entirely, which is *why* HeyGen was
+`engine` param (previously omitted entirely, which is _why_ HeyGen was
 defaulting to Avatar IV). `HeyGenVideoStatus` now captures `duration`.
 
 **Two completion paths both updated to populate duration/cost** — this
@@ -2215,12 +2295,13 @@ matters because completion is primarily webhook-driven, with the manual
 refresh route as a fallback for whenever the webhook isn't registered;
 missing either one would mean some videos silently never get a cost
 estimate depending on which path happened to complete them:
+
 - `app/api/webhooks/heygen/route.ts` (primary path)
 - `lib/heygen/generate-video.ts`'s `refreshGeneratedVideoStatus` (fallback)
 
 **`lib/heygen/generate-video.ts`'s `generateAvatarVideo`** — new `engine`
 parameter (defaults to `"avatar_iii"`), passed to `createHeyGenVideo` and
-recorded on the `GeneratedVideo` row on both the success *and* failure
+recorded on the `GeneratedVideo` row on both the success _and_ failure
 path (a failed attempt still records which engine was requested).
 
 **`lib/validations/video.ts`** — `generateVideoSchema` gains
@@ -2263,7 +2344,7 @@ write/read cycle safely: created a throwaway `GeneratedVideo` row (reusing
 a real user/avatar id to satisfy foreign keys, avoiding a bigger synthetic
 data setup), updated it exactly the way the real completion paths do
 (status → COMPLETED, `durationSeconds`, `estimatedCostCents`), read it
-back with the *exact* select shape both real pages use, confirmed it
+back with the _exact_ select shape both real pages use, confirmed it
 matched, then deleted it. Separately confirmed via a real dev server that
 both `/dashboard/videos` and the avatar studio page still resolve
 correctly (redirect to login for an unauthenticated request, not a crash)
@@ -2290,7 +2371,7 @@ despite the query/type changes.
 
 User said generated videos were hard to find in the client portal.
 Investigated before building anything: the only place a video was ever
-visible was buried at the bottom of that *specific* avatar's Studio page
+visible was buried at the bottom of that _specific_ avatar's Studio page
 ("Your videos" card) — with no consolidated view, a user with more than
 one avatar had no way to see everything they'd generated without
 remembering which avatar made which video and clicking into each one's
@@ -2315,7 +2396,7 @@ first, using the shared row component above. Empty state links to
 `/dashboard/avatars` to get started rather than just saying "nothing here."
 
 **New "Videos" nav entry** in `components/dashboard/app-sidebar.tsx`,
-placed right after "Avatars" (videos are generated *from* avatars, so kept
+placed right after "Avatars" (videos are generated _from_ avatars, so kept
 that adjacency).
 
 **`proxy.ts`** — extended the existing `/dashboard/avatars`
@@ -2369,6 +2450,7 @@ assuming).
 **Before adding anything, checked what the snippet actually loads**, since
 it's a third-party script and this app has a CSP (`next.config.ts`, added
 2026-08-17) that blocks unlisted origins by default:
+
 - Fetched the actual widget JS (`conversations-widget.brevo.com/brevo-conversations.js`)
   rather than guessing its CSP needs — confirmed it renders its chat UI in
   an **iframe** hosted at that same domain. Since the real chat
@@ -2466,7 +2548,8 @@ updated vs. canceled), `payment-failed-email.tsx`, and
 `admin-billing-event-email.tsx` (one generic admin template parameterized
 by event/summary/link, rather than one admin template per event type).
 Matching `lib/mailer.ts`'s existing `EmailLayout` + `resend.emails.send()`
-+ `idempotencyKey` pattern exactly.
+
+- `idempotencyKey` pattern exactly.
 
 **`payment-failed-email.tsx`'s action link points at `/dashboard/billing`,
 not a freshly-generated Stripe customer-portal URL** — deliberate: portal
@@ -2476,6 +2559,7 @@ it's clicked. The billing page's existing "Manage billing" button already
 creates a fresh session on click.
 
 **Wired into `app/api/stripe/webhook/route.ts`**:
+
 - `handleCheckoutCompleted` — now looks up the subscription it just
   activated and calls `notifySubscriptionStarted`.
 - `handleSubscriptionUpsert` — restructured to fetch the local
@@ -2545,7 +2629,7 @@ webhook route now transitively imports `lib/stripe/notifications.ts` and
 `"server-only"` is a Next.js-bundler-special-cased marker, not a real
 resolvable npm package (confirmed: not in `node_modules`, not in
 `package.json`), so it can't be imported outside Next's own build pipeline.
-This broke the *existing* `app/api/stripe/webhook/route.test.ts` (it
+This broke the _existing_ `app/api/stripe/webhook/route.test.ts` (it
 couldn't even load the module anymore). Fixed by mocking both modules in
 that test file, matching the existing `@/lib/prisma` mock already there
 for the same underlying reason.
@@ -2556,6 +2640,7 @@ file in the suite where the module under test itself has that import (not
 just a dependency being mocked away).
 
 **Functional verification beyond the automated checks:**
+
 - Dev server: `/admin/activity` correctly 307-redirects to `/login`
   (route registered, middleware protecting it) rather than 404;
   `/api/admin/activity` correctly returns 401 rather than 404; the webhook
@@ -2587,7 +2672,7 @@ just a dependency being mocked away).
 - A full authenticated click-through of the new admin activity page with
   real data (see above).
 - A real end-to-end Stripe webhook delivery test (Stripe CLI `stripe
-  trigger`, or a real test-mode event) to confirm the full pipeline fires
+trigger`, or a real test-mode event) to confirm the full pipeline fires
   correctly, not just its individual pieces.
 - User-facing "recent activity" surface on the dashboard billing page
   (only the admin side got a UI this round — the user side is email-only,
@@ -2610,6 +2695,7 @@ Accept.") as-is since it wasn't what was asked about.
 **`MaxListenersExceededWarning` on the console** — user reported: `(node:
 29592) MaxListenersExceededWarning: ... 11 close listeners added to
 [ServerResponse]`. Investigated rather than guessing:
+
 - Confirmed no app code anywhere touches `res.on('close', ...)` directly
   (grepped the whole repo) — ruled out this being something in this app's
   own routes/middleware.
@@ -2622,8 +2708,8 @@ Accept.") as-is since it wasn't what was asked about.
 - Tested (and ruled out) a simpler "one listener leaked per request"
   theory: fired 40 concurrent requests at the dev server, no warning
   triggered — consistent with the leak being tied to dev-mode
-  recompilation/hot-reload cycles (which this session went through *a
-  lot* of) rather than raw request volume.
+  recompilation/hot-reload cycles (which this session went through _a
+  lot_ of) rather than raw request volume.
 - **The PID in the user's warning (29592) does not belong to any dev
   server this session started or stopped** — confirmed via `tasklist`,
   it no longer exists, and it was never among the PIDs tracked/killed
@@ -2687,6 +2773,7 @@ page.
 React 19 support in its peer deps before installing.
 
 **New files:**
+
 - `components/legal/pdf-scroll-accept-dialog.tsx` — the popup. Renders
   every page of the PDF stacked in a single scrollable container (not
   paginated) via `<Document>`/`<Page>`, tracks scroll position, and
@@ -2704,6 +2791,7 @@ React 19 support in its peer deps before installing.
   accepted — view again" after. Shared by both forms.
 
 **Modified:**
+
 - `app/signup/signup-form.tsx`, `app/invite/[token]/join/join-form.tsx` —
   replaced the checkbox + new-tab-link blocks with `<LegalAcceptanceField>`.
   On Accept, both the `acceptTerms`/`acceptPrivacyPolicy` boolean AND its
@@ -2755,7 +2843,7 @@ back to 0 vulnerabilities.
 **Also noticed, not fixed (pre-existing, unrelated to this session):**
 `/invite/[token]` and `/invite/[token]/join` both return 500 for an
 invalid/nonexistent token under a production build — confirmed this
-happens on the *parent* `/invite/[token]` page too, which nothing in this
+happens on the _parent_ `/invite/[token]` page too, which nothing in this
 session touched, so it predates this work. Not investigated further —
 flagging for a future session.
 
@@ -2773,6 +2861,7 @@ npx next build     → clean
 
 Functional verification went well beyond the automated checks, given a
 real SSR crash was only caught this way:
+
 - Dev server: `/signup` renders the expected "Review and accept the Terms
   and Conditions" / "...Privacy Policy" text (confirms no crash), both new
   PDFs serve correctly (200, `application/pdf`), the pdf.js worker resolves
@@ -2798,7 +2887,7 @@ real SSR crash was only caught this way:
 - `join-form.tsx`'s exact end-to-end click-through (scroll → Accept →
   submit) wasn't done with a real invite token, per the tradeoff above.
 - Everything else from today's earlier sessions remains as previously
-  documented (console.* → pino cleanup, broader test coverage, CSP
+  documented (console.\* → pino cleanup, broader test coverage, CSP
   nonce-based script-src, dashboard/admin-specific error boundaries).
 
 ## Session: Remaining npm audit findings — 13 → 0 — 2026-08-17
@@ -2828,7 +2917,7 @@ version those two tools' transitive copies resolve to.
 batch** (the rest are all build-time/dev-CLI-only tooling — eslint,
 Sentry's build plugins, Prisma's dev server, shadcn's CLI — never execute
 in the deployed app). It comes from `@sentry/nextjs`'s Node SDK, which
-*does* instrument every server request in production. The CVE (unbounded
+_does_ instrument every server request in production. The CVE (unbounded
 memory allocation parsing the W3C `baggage` HTTP header) is attacker-
 reachable via a crafted request header. Fixed by bumping `@sentry/nextjs`
 `^10.56.0` → `^10.70.0` (checked the changelog first: no breaking changes
@@ -2841,6 +2930,7 @@ boundary.
 checked patched-version availability per package before adding overrides,
 specifically to avoid forcing an incompatible major bump onto tooling that
 expects an older API:
+
 - `hono` `4.12.25` → `^4.12.34`, `ip-address` → `^10.5.0`, `js-yaml`
   `4.2.0` → `^4.3.1`, `fast-uri` → `^3.1.5`, `body-parser` → `^2.3.0`,
   `valibot` `1.2.0` → `^1.4.2` — all via new `overrides` entries.
@@ -2887,7 +2977,7 @@ to rubber-stamp without the user's say-so.
 
 - All `npm audit` findings from today's triage (critical next-auth CVEs,
   high-severity next/postcss/sharp, and now these final 13) are resolved.
-- Still open: console.* → pino cleanup, broader test coverage (Stripe
+- Still open: console.\* → pino cleanup, broader test coverage (Stripe
   webhook DB handlers, other routes/components), CSP nonce-based
   script-src, `(dashboard)`/`(admin)`-specific error/not-found boundaries.
 - The `allow-scripts` re-confirmation flagged above — up to the user
@@ -2901,6 +2991,7 @@ findings (8 high-severity, several moderate) next.
 
 **Investigated exploitability against this app's actual config before
 upgrading**, same approach as the next-auth fix:
+
 - Several `next` CVEs are Server-Actions-related (DoS, SSRF, unbounded
   payload, endpoint disclosure). Grepped for `"use server"` — found exactly
   one: `app/(auth)/login/actions.ts`'s `loginUser`. Checked its usage —
@@ -2918,7 +3009,7 @@ upgrading**, same approach as the next-auth fix:
   not set, so not applicable.
 - Despite low exploitability for most individual findings, the fix is a
   routine semver-minor bump (`next` 16.2.7 → 16.3.1, `fixAvailable:
-  {isSemVerMajor: false}` per `npm audit`), so upgraded anyway rather than
+{isSemVerMajor: false}` per `npm audit`), so upgraded anyway rather than
   leaving known CVEs unpatched on reasoning alone. Checked the 16.2.11
   security-patch release notes (the exact boundary all these CVEs are
   fixed at) before upgrading — no breaking changes documented there.
@@ -2931,6 +3022,7 @@ referenced anywhere in `HANDOFF.md`'s history), so bumped the override to
 `^8.5.26` (latest).
 
 **Changes:**
+
 - `package.json` — `next` `16.2.7` → `16.3.1`, `eslint-config-next`
   `16.2.7` → `16.3.1` (kept in lockstep, matching the existing exact-pin
   convention), `overrides.postcss` `^8.5.15` → `^8.5.26`.
@@ -2971,11 +3063,11 @@ upgrade. Dev server log showed no new errors. Cleaned up test
 ## Not done / next
 
 - The remaining 13 `npm audit` findings (js-yaml, valibot, brace-expansion,
-  fast-uri, ip-address, @opentelemetry/*, hono, body-parser — all
+  fast-uri, ip-address, @opentelemetry/\*, hono, body-parser — all
   transitive deps of `shadcn`, `@sentry/nextjs`'s toolchain, `prisma`, or
   `eslint`, not runtime dependencies of the app itself) were not
   investigated this session.
-- Still open: console.* → pino cleanup, broader test coverage, CSP
+- Still open: console.\* → pino cleanup, broader test coverage, CSP
   nonce-based script-src, `(dashboard)`/`(admin)`-specific error/not-found
   boundaries.
 
@@ -2990,6 +3082,7 @@ hammering of either endpoint.
 
 Same IP-based pattern as the other four endpoints, using the existing
 `lib/rate-limit.ts`:
+
 - **`app/api/reset-password/route.ts`** — `reset-password:ip:*`, 10/15min,
   429 + `Retry-After`, checked before body parsing (same position as the
   other four).
@@ -2998,7 +3091,7 @@ Same IP-based pattern as the other four endpoints, using the existing
   AJAX call), but on rate-limit it still returns a plain JSON error body
   rather than a redirect — matches this route's own existing convention
   for its other failure cases (`{ error: "Missing token" }`, `{ error:
-  "Invalid or expired token" }`), so stayed consistent rather than
+"Invalid or expired token" }`), so stayed consistent rather than
   introducing a different response shape just for this one path.
 
 ## Verification
@@ -3021,7 +3114,7 @@ test rows afterward.
 ## Not done / next
 
 - Rate limiting now covers all six public/auth-adjacent endpoints
-  identified in the original audit. Still open: console.* → pino cleanup,
+  identified in the original audit. Still open: console.\* → pino cleanup,
   broader test coverage, CSP nonce-based script-src,
   `(dashboard)`/`(admin)`-specific error/not-found boundaries, the other 17
   non-critical `npm audit` findings.
@@ -3038,7 +3131,7 @@ migration (`20260817015811_add_rate_limit_buckets`) became the first
 
 **Root cause:** `package.json`'s `"postinstall": "prisma generate"` runs
 automatically during `npm ci`. `prisma.config.ts` requires `DIRECT_URL` to
-be resolvable just to *load the config*, before any migration logic runs.
+be resolvable just to _load the config_, before any migration logic runs.
 The workflow's "Install dependencies" step (`npm ci`) had no `env:` block
 — only the three later, separate steps did — so the implicit postinstall
 `prisma generate` failed before ever reaching them.
@@ -3123,7 +3216,7 @@ Cleaned up the resulting `rate_limit_buckets` test rows afterward.
   `sharp`, `@sentry/nextjs`'s toolchain, etc.) were not investigated —
   out of scope for this session, which was specifically the critical
   next-auth findings.
-- Still open: `/reset-password`/`/verify-email` rate limiting, console.* →
+- Still open: `/reset-password`/`/verify-email` rate limiting, console.\* →
   pino cleanup, CSP nonce-based script-src, `(dashboard)`/`(admin)`-specific
   error/not-found boundaries, broader test coverage.
 
@@ -3226,7 +3319,7 @@ Cleaned up the resulting `rate_limit_buckets` test rows afterward.
 - Broader test coverage: the Stripe webhook's four DB-writing handlers,
   other API routes, React components, `lib/heygen/*`.
 - Still open from earlier sessions: `/reset-password`/`/verify-email` rate
-  limiting, console.* → pino cleanup, CSP nonce-based script-src,
+  limiting, console.\* → pino cleanup, CSP nonce-based script-src,
   `(dashboard)`/`(admin)`-specific error/not-found boundaries.
 
 ## Session: CSP fix — allow eval() in dev only — 2026-08-17
@@ -3253,6 +3346,7 @@ npm run typecheck → clean
 
 Confirmed directly via header inspection rather than assuming the
 conditional worked:
+
 - `npm run dev` → curled `/`, `Content-Security-Policy` header's
   `script-src` includes `'unsafe-eval'`.
 - `NODE_ENV=production npx next build` + `next start` on a scratch port →
@@ -3306,6 +3400,7 @@ npx next build    → clean; /_not-found compiles as a dynamic route (expected
 ```
 
 Functional test against a real dev server:
+
 - `/this-page-does-not-exist-xyz` → 404, page text confirmed via curl
   ("Page not found", "404", "Go home", "Contact us" all present) — safe to
   verify this way since `not-found.tsx` is a Server Component, so its
@@ -3335,7 +3430,7 @@ Functional test against a real dev server:
   chrome for errors during an authenticated session) — noted above, not
   done.
 - Remaining audit items: test coverage, `/reset-password` and
-  `/verify-email` rate limiting, console.* → pino cleanup, CSP nonce-based
+  `/verify-email` rate limiting, console.\* → pino cleanup, CSP nonce-based
   script-src.
 
 ## Session: Rate limiting on auth/public endpoints — 2026-08-17
@@ -3371,6 +3466,7 @@ accepted as fine for blunting scripted abuse rather than precise adversarial
 accounting.
 
 **Wired in:**
+
 - `auth.ts` — `authorize()` now takes the `request` param NextAuth v5's
   Credentials provider passes, and checks two keys before the DB
   lookup/bcrypt compare: `login:ip:*` (20/15min, catches one attacker
@@ -3438,6 +3534,7 @@ camera/microphone/geolocation (confirmed via grep that nothing in the app uses
 HeyGen, not in-browser capture).
 
 The CSP was built from what the app actually does, not a generic template:
+
 - Checked `@stripe/stripe-js` is a dependency but never imported anywhere in
   `app/` — checkout is a server-side Stripe Checkout redirect, so no
   Stripe Elements/iframe origins needed in the policy.
@@ -3481,6 +3578,7 @@ npx next build    → clean; /robots.txt and /sitemap.xml both appear as
 ```
 
 Ran a real `next start` on a scratch port and curled it:
+
 - `/` returns all six new headers with the expected values.
 - `/robots.txt` and `/sitemap.xml` render correct content.
 - `/`, `/pricing`, `/solutions`, `/contact`, `/login`, `/signup` all still
@@ -3592,7 +3690,7 @@ guessing, and found three separate real causes (not just one):
    `suppressHydrationWarning` (needed for the theme provider); added it to `<body>`
    too.
 2. **Unlocalized date formatting** — one real spot (`components/admin/enterprise-
-   actions.tsx`) where a Client Component formats a date from server-provided props
+actions.tsx`) where a Client Component formats a date from server-provided props
    without an explicit locale, which can genuinely differ between server and browser.
    Swept every other date-formatting call in the codebase first to confirm this was
    the only one actually at risk (the rest are either in Server Components, which
@@ -3809,7 +3907,7 @@ User pasted a Stripe subscriptions CSV export (8 customers) and asked to add rea
 
 The app's `STRIPE_SECRET_KEY` is test-mode only — confirmed directly, the very first live customer lookup was rejected with "a similar object exists in live mode, but a test mode key was used." None of these real customers' data is reachable through the app's normal Stripe credentials at all. The pasted CSV also turned out to be subscription-level only (plan, quantity, status) — no actual invoice/payment records to import even without the credential problem.
 
-Asked the user how to proceed; they chose to provide a live-mode secret key. Given the stakes (real financial data, real customer accounts), asked them to add it under a distinct variable name (`STRIPE_LIVE_SECRET_KEY_TEMP`) rather than paste it into the conversation or overwrite the app's real `STRIPE_SECRET_KEY` — the latter would have flipped the *entire* running app to live Stripe for checkout, billing portal, and every other Stripe-touching route, not just this one read-only task.
+Asked the user how to proceed; they chose to provide a live-mode secret key. Given the stakes (real financial data, real customer accounts), asked them to add it under a distinct variable name (`STRIPE_LIVE_SECRET_KEY_TEMP`) rather than paste it into the conversation or overwrite the app's real `STRIPE_SECRET_KEY` — the latter would have flipped the _entire_ running app to live Stripe for checkout, billing portal, and every other Stripe-touching route, not just this one read-only task.
 
 **The user did overwrite the main key by mistake.** Caught it immediately (a live-mode `sk_live_...` prefix where the app's usual test key belongs), restored the original test key from memory (already known from an earlier, unrelated masking-bug incident this session — no need to ask the user to relocate it), moved the live key to the separate temp variable as originally intended, and restarted the already-running dev server to guarantee it couldn't still be holding the live key in process memory. Removed the temp variable entirely once the read-only work was done.
 
@@ -3887,7 +3985,7 @@ Full Playwright pass with disposable fixtures (a user with no subscription, a us
 
 User pasted the complete, real HeyGen webhooks documentation (the ReadMe-hosted pages had been returning JS-app shells to `WebFetch` all session, never the real content — this was the first time the actual spec was available). Diffed the implementation against it and fixed two real gaps:
 
-1. **Missing `Heygen-Event-Id` dedup.** The docs are explicit that `Heygen-Timestamp` freshness is defense-in-depth only, *not* real replay protection — the signature covers the request body alone, so a captured `(body, signature)` pair can be replayed indefinitely with a fresh timestamp attached without ever breaking verification. `Heygen-Event-Id` dedup is the documented *primary* defense. Added `GeneratedVideo.lastWebhookEventId` (migration `20260809031635_webhook_event_dedup`) — recorded only after a reconcile *succeeds*, not on receipt, so a retry following a genuine mid-processing failure still gets reprocessed rather than incorrectly skipped. Live-verified: an exact-same-event-id redelivery is now skipped (fast, no repeat HeyGen call — also reduces risk of exceeding HeyGen's 10-second/`2xx` response window under retry storms); a different event id for the same video still processes normally.
+1. **Missing `Heygen-Event-Id` dedup.** The docs are explicit that `Heygen-Timestamp` freshness is defense-in-depth only, _not_ real replay protection — the signature covers the request body alone, so a captured `(body, signature)` pair can be replayed indefinitely with a fresh timestamp attached without ever breaking verification. `Heygen-Event-Id` dedup is the documented _primary_ defense. Added `GeneratedVideo.lastWebhookEventId` (migration `20260809031635_webhook_event_dedup`) — recorded only after a reconcile _succeeds_, not on receipt, so a retry following a genuine mid-processing failure still gets reprocessed rather than incorrectly skipped. Live-verified: an exact-same-event-id redelivery is now skipped (fast, no repeat HeyGen call — also reduces risk of exceeding HeyGen's 10-second/`2xx` response window under retry storms); a different event id for the same video still processes normally.
 2. **Wrong status code for a bad signature.** Was `400`; HeyGen's own reference implementation uses `401` specifically for signature failure (`400` stays reserved for missing headers / stale timestamp / bad JSON). Fixed and live-verified.
 
 **One real ambiguity surfaced, not guessed past**: this app never registers a persistent webhook endpoint (`POST /v3/webhooks/endpoints`) — it passes a one-off `callback_url` per video-generation request instead (HeyGen's alternative, no-endpoint-needed mechanism, per the same docs). The "Verifying Payloads" section is written entirely in terms of the registered-endpoint flow (a `secret` returned by `POST /v3/webhooks/endpoints` or the rotate-secret call) and never explicitly states whether one-off `callback_url` deliveries carry the same `Heygen-Signature`/`Heygen-Event-Id` headers, or are signed at all. Resolved below rather than left open.
@@ -3916,7 +4014,7 @@ Root cause, confirmed by the user pulling up Vercel's own Cron Jobs pricing page
 
 **Fix**: changed `vercel.json`'s schedule to `0 3 * * *` (once daily, 03:00 UTC) — the maximum frequency Hobby allows. The retry-failed-provisioning route's own logic is unaffected; it just now gets invoked once a day instead of hourly, which is what actually clears any failed self-serve avatar-provisioning attempts. If faster retries are wanted later, that requires upgrading the Vercel project off the Hobby plan, not a code change.
 
-Not yet confirmed: whether this was the *only* blocker (a possible secondary GitHub↔Vercel connection issue was also raised while diagnosing, but wasn't checked once the cron cause was confirmed) — worth watching the next deploy to make sure it actually goes `Ready`.
+Not yet confirmed: whether this was the _only_ blocker (a possible secondary GitHub↔Vercel connection issue was also raised while diagnosing, but wasn't checked once the cron cause was confirmed) — worth watching the next deploy to make sure it actually goes `Ready`.
 
 ## Session: Avatar section — admin linking + live HeyGen status sync — 2026-08-09
 
@@ -3986,7 +4084,7 @@ User pointed out the admin "Avatars" card (`components/admin/avatar-actions.tsx`
 User asked why one specific enterprise had zero imported avatars despite having a real HeyGen group. Investigating that single question surfaced two real bugs in the original bulk import, not just the one missing enterprise:
 
 1. **The data source itself was wrong.** `GET /v2/avatars` (the flat "list every avatar" endpoint the original import used) is HeyGen's own documented legacy endpoint (sunsetting 2026-10-31) and, confirmed directly, silently omits real private avatars entirely — the flagged enterprise's whole set of looks simply wasn't in that response, no error, nothing to catch. The reliable source turned out to be `GET /v2/avatar_group.list` (11 real `PRIVATE` groups total) plus `GET /v2/avatar_group/{id}/avatars` per group — the same data HeyGen's own dashboard is built on. Re-enumerating this way found **69 real avatars total**, not the 1,330-minus-noise figure the flat list implied.
-2. **Every avatar from the original import had been inserted twice.** The flat list's response apparently contained duplicate entries per avatar, and the import didn't dedupe within a single fetch (only against rows already in the DB from a *previous* run) — so the original "54 created" was actually 27 real avatars, each duplicated once. Confirmed by cross-checking DB rows against the real group data: 32 DB rows for one enterprise mapped onto only 21 unique real looks, which is only possible with duplicates.
+2. **Every avatar from the original import had been inserted twice.** The flat list's response apparently contained duplicate entries per avatar, and the import didn't dedupe within a single fetch (only against rows already in the DB from a _previous_ run) — so the original "54 created" was actually 27 real avatars, each duplicated once. Confirmed by cross-checking DB rows against the real group data: 32 DB rows for one enterprise mapped onto only 21 unique real looks, which is only possible with duplicates.
 
 Fixed both in `lib/heygen/import-avatars.ts`: `fetchAllHeyGenAvatars()` now enumerates avatar groups instead of the flat list, defensively skips items that don't match the expected shape (one HeyGen group turned out to hold a completely different object type — Talking Photo entries, not Photo Avatar looks), and dedupes by `avatar_id` within a single fetch regardless of cause.
 
@@ -4008,7 +4106,7 @@ User supplied an updated plan doc plus a Phase 2 coding-agent prompt, initially 
 ### What was inspected before writing code (Step 0, both docs required this)
 
 - `Subscription.cancelAtPeriodEnd` **already existed** (Phase-1-era field, line 251) — doc 2 proposed re-adding it as new; would have been a duplicate-field Prisma error. Reused, not re-added.
-- `customer.subscription.deleted` was **already routed** in the webhook switch (to the same handler as `.updated`) — doc 2 implied it needed adding as a new case. Only the handler's *logic* needed extending (flip `Avatar.billingStatus → ARCHIVED` when the subscription has `avatarId` set and Stripe reports `canceled`).
+- `customer.subscription.deleted` was **already routed** in the webhook switch (to the same handler as `.updated`) — doc 2 implied it needed adding as a new case. Only the handler's _logic_ needed extending (flip `Avatar.billingStatus → ARCHIVED` when the subscription has `avatarId` set and Stripe reports `canceled`).
 - No existing Stripe idempotency-key usage anywhere in the codebase (only Resend email idempotency existed) — this session establishes the first one, `avatar-storage-${avatarId}`.
 - The enterprise's Stripe customer ID is only reliably found via its `STANDARD`-component subscription row (created at real checkout) — Phase 1's manually-entered `PLATFORM_FEE`/`AVATAR_STORAGE` rows often have no `stripeCustomerId` of their own.
 - **New risk identified, not in either doc**: the webhook's `stripeCustomerId`-only fallback path (used when an invoice event's own subscription id can't be resolved) was safe only because one customer never held more than one real subscription. Phase 2 breaks that — a self-serve enterprise's customer can hold a `STANDARD` subscription plus several `AVATAR_STORAGE` subscriptions at once. Flagged to the user and hardened this session (see below).
@@ -4022,12 +4120,12 @@ User supplied an updated plan doc plus a Phase 2 coding-agent prompt, initially 
 - **`lib/stripe/avatar-billing.ts`** (new): `provisionAvatarStorageSubscription(enterpriseId, avatarId)` — gates on `provisioningMode === SELF_SERVE`, resolves the enterprise's Stripe customer via its `STANDARD` subscription row, resolves the default payment method **live from Stripe every call** (no local caching, per confirmed decision — a card removed directly in Stripe must never be silently reused from a stale copy), creates one independent Stripe Subscription with idempotency key `avatar-storage-${avatarId}`, and on failure records `provisioningFailedAt`/`provisioningFailureMsg` on a (possibly newly created) placeholder row rather than swallowing the error. `cancelAvatarStorageSubscription(subscriptionId)` — always `cancel_at_period_end: true`, never immediate; `Avatar.billingStatus` is left alone until the webhook confirms Stripe actually ended it.
 - **API routes**: `PATCH /api/admin/enterprises/[id]/provisioning-mode` (admin-only; flipping to `SELF_SERVE` checks for a default payment method and returns a non-blocking `warning` if none exists yet, rather than silently allowing a mode nothing can use). `POST`/`DELETE /api/dashboard/enterprises/[id]/avatars/[avatarId]/storage-subscription` (enterprise-owner-authenticated, gated on `provisioningMode === SELF_SERVE`). `POST /api/internal/billing/retry-failed-provisioning` (cron-only, `CRON_SECRET` header, re-attempts every `AVATAR_STORAGE` row with `provisioningFailedAt` set using the same idempotency key so retries are safe).
 - **`vercel.json`** (new): hourly cron schedule pointing at the retry endpoint — no cron infrastructure existed in this repo before this session.
-- **Webhook (`app/api/stripe/webhook/route.ts`)**: `handleSubscriptionUpsert` now flips `Avatar.billingStatus → ARCHIVED` when a matched subscription is `AVATAR_STORAGE` and Stripe reports `status: "canceled"`. **Customer-id-fallback hardening** (the risk found in Step 0): both `handleInvoicePaid` and `handleInvoiceFailed` now check how many *live* (non-`CANCELED`) subscriptions share the customer before falling back to a customer-wide match when an invoice's own subscription id can't be resolved — if more than one, the fallback is skipped and a `SystemEvent` (`stripe_webhook_ambiguous_invoice`) is logged for manual review instead of blanket-updating every subscription on that customer. Also fixed a related bug the verification pass caught directly (see below): the fallback path itself, even in the unambiguous case, could previously mark an already-`CANCELED` subscription back to `PAST_DUE` — both fallback queries now explicitly exclude `CANCELED` rows.
+- **Webhook (`app/api/stripe/webhook/route.ts`)**: `handleSubscriptionUpsert` now flips `Avatar.billingStatus → ARCHIVED` when a matched subscription is `AVATAR_STORAGE` and Stripe reports `status: "canceled"`. **Customer-id-fallback hardening** (the risk found in Step 0): both `handleInvoicePaid` and `handleInvoiceFailed` now check how many _live_ (non-`CANCELED`) subscriptions share the customer before falling back to a customer-wide match when an invoice's own subscription id can't be resolved — if more than one, the fallback is skipped and a `SystemEvent` (`stripe_webhook_ambiguous_invoice`) is logged for manual review instead of blanket-updating every subscription on that customer. Also fixed a related bug the verification pass caught directly (see below): the fallback path itself, even in the unambiguous case, could previously mark an already-`CANCELED` subscription back to `PAST_DUE` — both fallback queries now explicitly exclude `CANCELED` rows.
 - **UI**: `ProvisioningModeCard` (admin, `/admin/enterprises/[id]`) — mode toggle + inline payment-method warning. `components/dashboard/avatar-billing.tsx` (new client component) replaces the old server-rendered read-only breakdown on `/dashboard/billing` — adds "Add avatar" / "Remove" actions when `provisioningMode === SELF_SERVE`, shows a "contact your account manager to change avatars" note otherwise, and surfaces `provisioningFailedAt`/`provisioningFailureMsg` inline (both admin and customer views) when a self-serve provision attempt has failed and is awaiting cron retry.
 
 ### A real bug caught by verification, not by review
 
-The customer-id-fallback hardening above was written correctly in intent but the **first** implementation only counted candidate subscriptions with a non-null `stripeSubscriptionId`, and separately the "safe" (unambiguous) fallback path had no `status` filter at all. Running the actual Playwright + real-Stripe verification (not just typecheck/build) caught this concretely: a simulated `invoice.payment_failed` event marked an already-`CANCELED` avatar subscription (and the untouched `STANDARD` row) back to `PAST_DUE`. Fixed by (a) counting *live* subscriptions by `status`, not by whether a Stripe id is already attached, and (b) excluding `CANCELED` rows from both fallback queries unconditionally, not just under the ambiguity guard. Re-ran the full verification pass afterward — all 24 assertions pass.
+The customer-id-fallback hardening above was written correctly in intent but the **first** implementation only counted candidate subscriptions with a non-null `stripeSubscriptionId`, and separately the "safe" (unambiguous) fallback path had no `status` filter at all. Running the actual Playwright + real-Stripe verification (not just typecheck/build) caught this concretely: a simulated `invoice.payment_failed` event marked an already-`CANCELED` avatar subscription (and the untouched `STANDARD` row) back to `PAST_DUE`. Fixed by (a) counting _live_ subscriptions by `status`, not by whether a Stripe id is already attached, and (b) excluding `CANCELED` rows from both fallback queries unconditionally, not just under the ambiguity guard. Re-ran the full verification pass afterward — all 24 assertions pass.
 
 ### Verification
 
@@ -4038,6 +4136,7 @@ npm run build     → clean, all new routes registered (provisioning-mode, dashb
 ```
 
 Full Playwright + **real Stripe test-mode API** pass (disposable synthetic fixtures — admin/owner/enterprise/2 avatars named "Verify Avatar One/Two", zero real customer data — all deleted afterward, zero orphaned rows confirmed including `admin_logs`; every real Stripe test object — 2 subscriptions, 1 customer, 1 payment method — canceled/detached/deleted afterward):
+
 - Admin flips enterprise to `SELF_SERVE` via the real UI; payment-method warning correctly surfaces (customer has no card yet).
 - Add-avatar correctly blocked (`422 NO_PAYMENT_METHOD`) before a card is attached.
 - Attached a real Stripe test card (`pm_card_visa`); added two avatars — confirmed **two independent real $99 AUD/month Stripe subscriptions** exist via the Stripe API (not just local DB state).
@@ -4062,7 +4161,7 @@ User supplied two pre-written planning documents (an implementation plan and a r
 
 - `Avatar` had none of the contact fields the plan assumed might already exist (`contactName`/`contactPhone`) — confirmed absent, added fresh.
 - No code anywhere in the repo called `stripe.subscriptions.create/update/cancel` or `stripe.subscriptionItems.*` — confirmed via full-repo grep. This is genuinely the first schema designed with that future capability in mind, not an extension of an existing automation.
-- One inaccuracy in the planning docs' framing, flagged back to the user before implementing: doc 1 cited "multiple concurrent avatar subscriptions billed to one card" as precedent for the earlier `stripeCustomerId` uniqueness relaxation. That reasoning actually conflated two different things — a legitimate case (SSAA: two different products on one customer) and the Joel Starkey situation (a checkout-retry *bug* being fixed today by consolidating to one subscription with quantity, i.e. the opposite direction). Didn't change the plan's `SEPARATE`-mode default (that was justified independently by real client preference), just corrected the stated reasoning.
+- One inaccuracy in the planning docs' framing, flagged back to the user before implementing: doc 1 cited "multiple concurrent avatar subscriptions billed to one card" as precedent for the earlier `stripeCustomerId` uniqueness relaxation. That reasoning actually conflated two different things — a legitimate case (SSAA: two different products on one customer) and the Joel Starkey situation (a checkout-retry _bug_ being fixed today by consolidating to one subscription with quantity, i.e. the opposite direction). Didn't change the plan's `SEPARATE`-mode default (that was justified independently by real client preference), just corrected the stated reasoning.
 - Four clarifying questions were asked and resolved before implementation: pause/archive billing runs through `currentPeriodEnd` rather than stopping immediately; new billing-component rows keep `planType: ENTERPRISE`; avatar provisioning is a **permanent hybrid** (mostly self-serve eventually, sales-assisted stays a real permanent path, not a stopgap); per-avatar pricing is confirmed genuinely variable even within one enterprise.
 
 ### What changed
@@ -4087,7 +4186,7 @@ Full Playwright click-through with disposable fixtures (synthetic admin/owner/en
 ### Not done / next (per the coding-agent prompt's own recommended next milestone)
 
 - **Phase 2** (automated Stripe writes: `provisionAvatarStorageSubscription`, `cancelAvatarStorageSubscription`, outbox pattern, webhook extension) — deliberately not started. Stays on the roadmap per this session's resolved answer (permanent hybrid provisioning), not deprioritized, but no code written yet.
-- No UI yet to *create* an Avatar itself — Phase 1 assumes avatars already exist (via HeyGen import or the existing dashboard/avatars flow) and only adds billing on top of them.
+- No UI yet to _create_ an Avatar itself — Phase 1 assumes avatars already exist (via HeyGen import or the existing dashboard/avatars flow) and only adds billing on top of them.
 - `/admin/enterprises` list page doesn't yet surface a billing-component filter on the general Subscriptions list — low priority, admins can already see everything on each enterprise's own detail page.
 - The 2×$99+1×$10 real-world pricing example mentioned by the user during scoping was not reconciled into the data this session (no Stripe access here to look it up) — flagged as a follow-up data-entry task once this admin UI exists, per the user's own explicit call not to block Phase 1 on it.
 
@@ -4101,7 +4200,7 @@ Continuing the GoCardless reconciliation from earlier the same day. The user ask
 
 1. Real active `Subscription` rows (not just the informational flag) — explicitly accepting that this needs a schema workaround for the missing GoCardless-side identifier and a guessed plan type, since GoCardless gives no plan/amount data.
 2. One of the six accounts turned out to already have a registered enterprise (found by inspecting the DB, not assumed) — proceeded once confirmed.
-3. For the one account where the GoCardless contact is a *member*, not the *owner*, of the enterprise: attach the subscription to the enterprise (i.e. the owner), matching how billing already works everywhere else in this app.
+3. For the one account where the GoCardless contact is a _member_, not the _owner_, of the enterprise: attach the subscription to the enterprise (i.e. the owner), matching how billing already works everywhere else in this app.
 
 ### What changed
 
@@ -4114,6 +4213,7 @@ Continuing the GoCardless reconciliation from earlier the same day. The user ask
 ### Verification
 
 Build/typecheck/lint clean. Browser-verified with disposable synthetic fixtures (created and deleted, zero orphaned rows):
+
 - A synthetic enterprise-owner account with an active GoCardless subscription sees correct "Active" status and "managed by the YouMimic team" messaging on their billing page, **not** a Subscribe button — confirms the bug above is actually fixed, not just theoretically.
 - Same account's `/dashboard/bookings` access is correctly unlocked by the active GoCardless subscription (same gating path active Stripe subscriptions already use).
 - Admin Subscriptions list and detail pages correctly show "GoCardless" + the GoCardless customer ID, with no leftover "Stripe Customer ID" label on a non-Stripe row.
@@ -4136,13 +4236,13 @@ User asked for admins to be able to add users/enterprises and edit existing ones
 1. **New-user access**: no admin-set password. Admin enters name + email only; the account is created with an unusable random password hash and the person gets an emailed "set your password" link (reuses the `PasswordResetToken` + reset-password flow built earlier this week, plus a new dedicated welcome email/template so it doesn't read like an unsolicited "password reset").
 2. **New-enterprise owner**: must be an existing user, looked up by email (not by raw internal ID) — creating a brand-new owner inline was explicitly ruled out, keeping user-creation and enterprise-creation as two separate composable steps.
 3. **Editable user fields**: name, and admin role (grant/revoke). Email is intentionally not editable (identity-changing, out of scope). Granting `SUPER_ADMIN` specifically requires the actor to already be `SUPER_ADMIN` — a new rule layered on top of the existing "can't act on a SUPER_ADMIN target" rule, to prevent a regular ADMIN from minting a SUPER_ADMIN and escalating through them.
-4. **Editable enterprise fields**: name, and status. Status used to be a free-text column that was *always* `"active"` in every row and read nowhere in the app — converting it to a real enum and giving it actual behavior was a substantive addition, not just UI plumbing, so it got its own follow-up question.
+4. **Editable enterprise fields**: name, and status. Status used to be a free-text column that was _always_ `"active"` in every row and read nowhere in the app — converting it to a real enum and giving it actual behavior was a substantive addition, not just UI plumbing, so it got its own follow-up question.
 5. **Enterprise suspension behavior** (the user's own words, paraphrased): suspending an enterprise should block every member's login, redirecting them to a page explaining their account or their enterprise's account is suspended, with different contact emails for each case (individual → accounts@, enterprise → enterprise@), and a hint to contact their enterprise admin if only their individual account is suspended while the enterprise itself is still active.
 
 ### What changed
 
 - **`prisma/schema.prisma`**: `Enterprise.status` converted from a free-text `String` to a new `EnterpriseStatus` enum (`active` / `suspended`) via a hand-written migration (`prisma migrate dev` refused to run non-interactively given the column-type-change warning, so the SQL was written directly and applied with `prisma migrate deploy` — verified all 12 existing rows survived the cast unchanged). Added `Enterprise.suspendedAt` / `suspensionReason`, mirroring the existing `User` fields.
-- **`auth.ts` / `proxy.ts` / `next-auth.d.ts`**: new `getSuspendedEnterpriseName()` helper (`lib/enterprise-status.ts`) blocks login at `authorize()` time for anyone who owns or is a member of a suspended enterprise (new `EnterpriseSuspendedError`), and a new `isEnterpriseSuspended` JWT/session field lets `proxy.ts` catch sessions that were already active before their enterprise was suspended — same two-layer pattern the existing individual-user suspension already uses. Deliberately simple rule: belonging to *any* suspended enterprise blocks you, even if you belong to others that are active — flagged as a known simplification since every account seen in this app so far belongs to at most one enterprise.
+- **`auth.ts` / `proxy.ts` / `next-auth.d.ts`**: new `getSuspendedEnterpriseName()` helper (`lib/enterprise-status.ts`) blocks login at `authorize()` time for anyone who owns or is a member of a suspended enterprise (new `EnterpriseSuspendedError`), and a new `isEnterpriseSuspended` JWT/session field lets `proxy.ts` catch sessions that were already active before their enterprise was suspended — same two-layer pattern the existing individual-user suspension already uses. Deliberately simple rule: belonging to _any_ suspended enterprise blocks you, even if you belong to others that are active — flagged as a known simplification since every account seen in this app so far belongs to at most one enterprise.
 - **`app/suspended/page.tsx`**: rebuilt as an async server component reading a `?reason=account|enterprise` param, showing different heading/contact-email per case, plus (for the individual-suspended case only) a hint pointing to the enterprise owner's email if the person still belongs to an active enterprise.
 - **`app/login/login-form.tsx`**: `account_suspended` and `enterprise_suspended` login failures now redirect to `/suspended?reason=...` instead of falling through to a generic "Invalid email or password" — this was silently wrong for suspended accounts even before this session (pre-existing gap, fixed in passing since it's the exact surface being touched).
 - **`lib/admin/rbac.ts`**: `canCreateUsers`, `canEditUsers` (ADMIN minimum, matching the existing tier), `canAssignAdminRole` (encodes the SUPER_ADMIN-granting-SUPER_ADMIN-only rule).
@@ -4163,6 +4263,7 @@ npm run build     → clean, all routes registered (/suspended is now dynamic, n
 ### Browser verification (this time actually done, not just build/typecheck)
 
 Built a disposable-fixture Playwright suite (synthetic accounts only, deleted afterward with cascade confirmed clean — zero orphaned rows) covering, end-to-end through the real UI:
+
 - Add User (success + duplicate-email rejection)
 - Add Enterprise (owner resolved by email, `EnterpriseMember` "owner" row confirmed created)
 - Edit Enterprise name
@@ -4175,7 +4276,7 @@ One self-inflicted false alarm during testing: an earlier draft of the role-gran
 ### Not done / next
 
 - Enterprise suspension doesn't force-revoke already-active sessions immediately (no `sessionVersion` bump) — it relies on the same eventual-consistency mechanism (next natural JWT refresh, up to ~24h, or an explicit revoke) that individual user suspension already relies on. Not a new gap introduced this session, just inherited as-is; worth a joint look if immediate revocation ever becomes a real requirement for either suspension type.
-- No UI surfaces the *list* of GoCardless-flagged accounts from the prior session differently now that `Enterprise.status` is meaningful — unrelated, not in scope here.
+- No UI surfaces the _list_ of GoCardless-flagged accounts from the prior session differently now that `Enterprise.status` is meaningful — unrelated, not in scope here.
 - Enterprise list page (`/admin/enterprises`) doesn't yet show a Status column/filter — only the detail page shows it. Small, could be added on request.
 
 ### Context
@@ -4210,7 +4311,7 @@ Not done: a full in-browser click-through of the updated admin user detail page.
 
 ### Not done / next
 
-- No GoCardless *subscription-level* data (plan, amount, interval) exists in the portal yet — only the mandate-active flag. If/when a GoCardless payments or subscriptions export (not just the customer index) becomes available, this should be modeled properly rather than extended further via ad hoc fields.
+- No GoCardless _subscription-level_ data (plan, amount, interval) exists in the portal yet — only the mandate-active flag. If/when a GoCardless payments or subscriptions export (not just the customer index) becomes available, this should be modeled properly rather than extended further via ad hoc fields.
 - This was a manual, two-account reconciliation, not a bulk import. The remaining 4 rows from the GoCardless customer-index sample reviewed earlier (2 already matched to existing accounts with no mandate-reflection requested, 2 with no portal account at all) were not touched this session.
 - No `AdminLog`/audit entry was written for these changes since they were applied via a direct one-off reconciliation script rather than through an admin UI action with a session-bound actor — consistent with how the earlier Stripe backfill was handled.
 
@@ -4288,15 +4389,16 @@ If email-based abuse becomes a real concern, a lightweight rate limit (e.g. per-
 Given a detailed implementation prompt for this module, inspected the live codebase before writing anything, per this repo's own working method:
 
 - `prisma/schema.prisma` — confirmed `Subscription.stripeCustomerId` is non-unique (plain index only, from an earlier session this same day), `stripeSubscriptionId` is the sole unique per-subscription key, and `AdminRole` is `SUPER_ADMIN | ADMIN | BILLING_ADMIN`.
-- `lib/admin/rbac.ts` — found that **`BILLING_ADMIN` currently grants zero capability anywhere in the app**: it's ranked below `ADMIN` in the role hierarchy, and every existing `canView*`/`canManage*` helper requires `ADMIN` minimum. The `(admin)` route group layout only checks "has *any* adminRole" to allow shell access, so a `BILLING_ADMIN` could already see the sidebar but every page blocked them. Flagged this to the user before proceeding — the answer: this module is `BILLING_ADMIN`'s first real capability (view-only).
+- `lib/admin/rbac.ts` — found that **`BILLING_ADMIN` currently grants zero capability anywhere in the app**: it's ranked below `ADMIN` in the role hierarchy, and every existing `canView*`/`canManage*` helper requires `ADMIN` minimum. The `(admin)` route group layout only checks "has _any_ adminRole" to allow shell access, so a `BILLING_ADMIN` could already see the sidebar but every page blocked them. Flagged this to the user before proceeding — the answer: this module is `BILLING_ADMIN`'s first real capability (view-only).
 - `app/api/admin/enterprises/route.ts`, `app/api/admin/bookings/route.ts` and `[id]/route.ts` — confirmed the canonical list/detail response shapes (`items`/`page`/`pageSize`/`totalItems`/`totalPages` for lists; explicit `select`, ISO-stringified dates, and an `adminLog.findMany({entityType, entityId})` query for the detail page's audit section).
-- `app/(dashboard)/dashboard/billing/page.tsx` — found this page **already surfaces payment-failure state to customers** (a `StatusBadge` with distinct amber/red styling for `PAST_DUE`/`UNPAID`) — corrects an assumption in the original prompt that this wasn't surfaced anywhere yet. It just wasn't surfaced in *admin* UI. Extracted this page's badge logic into a shared component instead of duplicating it (see below).
+- `app/(dashboard)/dashboard/billing/page.tsx` — found this page **already surfaces payment-failure state to customers** (a `StatusBadge` with distinct amber/red styling for `PAST_DUE`/`UNPAID`) — corrects an assumption in the original prompt that this wasn't surfaced anywhere yet. It just wasn't surfaced in _admin_ UI. Extracted this page's badge logic into a shared component instead of duplicating it (see below).
 - `lib/admin/audit.ts` — no `SUBSCRIPTION` entity type existed yet.
 - Confirmed no code anywhere in the app calls `stripe.subscriptions.retrieve/cancel/update` — a live-Stripe-write action (sync/cancel) would be genuinely new ground, not an established pattern. Flagged this too.
 
 ### Scope decision
 
 Two things were confirmed with the user before implementing, given the prompt's own instruction to stop and ask on real ambiguity:
+
 1. **`BILLING_ADMIN` can view subscriptions** (its first real permission in this app); managing (once a write action exists) stays at `ADMIN` minimum, matching every other write permission in the codebase.
 2. **v1 stops at Phase 3 (read-only)** — no `sync`/`cancel` write actions. Given zero precedent for live Stripe subscription mutations anywhere in this codebase, that's a deliberately separate, later piece of work.
 
@@ -4339,7 +4441,7 @@ npm run build     → clean; 4 new routes: /admin/subscriptions, /admin/subscrip
 
 1. No `sync`/`cancel` write actions — deliberately deferred (see scope decision above). Recommended order per the original prompt if/when this is picked up: `sync` (safest, read-from-Stripe-only) before `cancel`.
 2. `canManageSubscriptions` doesn't exist yet — add it alongside the first write route, not before.
-3. The existing `enterprises` list/detail routes and the customer billing page still use a `subscriptions: { take: 1, orderBy: desc }` "most recent only" simplification predating multi-subscription-per-customer support — not a bug, but the new Subscriptions module is now the only place an admin can see *all* of an enterprise's concurrent subscriptions at once. Worth knowing when support requests come in about a discrepancy between what the Enterprises page summarizes and what Subscriptions shows in full.
+3. The existing `enterprises` list/detail routes and the customer billing page still use a `subscriptions: { take: 1, orderBy: desc }` "most recent only" simplification predating multi-subscription-per-customer support — not a bug, but the new Subscriptions module is now the only place an admin can see _all_ of an enterprise's concurrent subscriptions at once. Worth knowing when support requests come in about a discrepancy between what the Enterprises page summarizes and what Subscriptions shows in full.
 
 ### Recommended next milestone
 
@@ -4353,7 +4455,7 @@ Payment-failure visibility as a dedicated admin surface (flagged as a possible n
 
 - `prisma/schema.prisma` — `Subscription.stripeCustomerId` was `@unique`, which assumes one Stripe customer can hold at most one subscription. A round of manual reconciliation against a Stripe export (12 historical subscriptions, done earlier this session outside the repo) surfaced a real account where that assumption doesn't hold: one legacy Stripe customer has two concurrent active subscriptions (a base plan plus a separate seats add-on).
 - `app/api/stripe/checkout-session/route.ts` — confirmed the app's own checkout flow only ever creates **one** `Subscription` row per user/enterprise (it reuses an existing row's `stripeCustomerId` on repeat checkouts rather than creating a second). The two-concurrent-subscriptions case can currently only arise from legacy/external data, not from the app's own purchase flow — useful scoping context for why this hadn't surfaced before.
-- `app/api/stripe/webhook/route.ts` — all four handlers (`handleCheckoutCompleted`, `handleSubscriptionUpsert`, `handleInvoicePaid`, `handleInvoiceFailed`) matched local rows by `stripeCustomerId` alone. Relaxing the uniqueness constraint without fixing this would have meant any webhook event for a multi-subscription customer silently overwrote *every* subscription that customer owns with one event's data — a live-data-corruption bug, not just a schema gap.
+- `app/api/stripe/webhook/route.ts` — all four handlers (`handleCheckoutCompleted`, `handleSubscriptionUpsert`, `handleInvoicePaid`, `handleInvoiceFailed`) matched local rows by `stripeCustomerId` alone. Relaxing the uniqueness constraint without fixing this would have meant any webhook event for a multi-subscription customer silently overwrote _every_ subscription that customer owns with one event's data — a live-data-corruption bug, not just a schema gap.
 - `app/api/admin/enterprises/[id]/transfer-owner/route.ts` — the existing admin "transfer ownership" feature: requires the new owner to already be a member of the enterprise, flips only `Enterprise.ownerUserId`, and does **not** touch either party's `EnterpriseMember.roleId`. Replicated this exact behavior in the backfill script below rather than inventing a "cleaner" version — the former owner's membership row still shows `role: owner` after transfer, which is a pre-existing quirk of the real feature, not something introduced here.
 - `node_modules/stripe` (v22) type definitions — confirmed `Invoice.subscription` moved to `invoice.parent.subscription_details.subscription` in this API version; used to fix the invoice-side webhook handlers.
 
@@ -4493,10 +4595,10 @@ This was the first of the three options the B2b handoff left open ("Mark-complet
 
 ### Files changed
 
-| File                                                | Status                                      |
-| ---------------------------------------------------- | -------------------------------------------- |
-| `app/api/admin/bookings/[id]/complete/route.ts`      | Created — POST complete handler              |
-| `components/admin/booking-status-actions.tsx`        | Updated — mark-as-completed button + dialog  |
+| File                                            | Status                                      |
+| ----------------------------------------------- | ------------------------------------------- |
+| `app/api/admin/bookings/[id]/complete/route.ts` | Created — POST complete handler             |
+| `components/admin/booking-status-actions.tsx`   | Updated — mark-as-completed button + dialog |
 
 ### Checks run
 
@@ -4514,6 +4616,7 @@ npm run build     → clean; new route /api/admin/bookings/[id]/complete ƒ Dyna
 ### Unresolved issues
 
 Same three carried over from B2b — none touched by this session:
+
 1. Reopen/restore — needs a product decision.
 2. Field-level edits — blocked on enterprise member (non-owner) booking access.
 3. Enterprise member (non-owner) booking access — long-standing open product question (recurs across ~10 prior sessions).
@@ -4535,7 +4638,8 @@ With all three status actions (`confirm`, `cancel`, `complete`) now in place, th
 ### Scope decision: cancel + confirm only, no reopen
 
 The prompt offered a conditional third action — reopen/restore — "only if the status model naturally supports it." It doesn't, cleanly:
-- No existing code path anywhere transitions a booking *backward* (e.g., `cancelled → pending`), so there's no established precedent to extend.
+
+- No existing code path anywhere transitions a booking _backward_ (e.g., `cancelled → pending`), so there's no established precedent to extend.
 - Reopening a cancelled booking whose `requestedDate` has since passed, or whose capture slot may since have been reallocated, is a real business-rule question this session has no basis to answer — exactly the kind of "unresolved business rule" the handoff's enterprise-member-access note already warns against guessing at.
 
 **Decision: implemented only `cancel` and `confirm`.** Reopen/restore is explicitly not implemented — flagged below as a question for the user, not silently skipped.
@@ -4594,6 +4698,7 @@ No admin credentials available in this environment (same limitation as every pri
 ### Recommended next milestone
 
 Options, not yet started:
+
 - **Mark-complete action** — same shape as `confirm`, valid only from `confirmed → completed`. Lowest-risk remaining status action since `completed` is (like `confirmed` was) currently unreachable.
 - **Reopen/restore** — genuinely needs a product decision first (see scope decision above), not an engineering one. Surface to the user rather than guessing.
 - Field-level edits (date/time, participants, enterprise reassociation, payment overrides) — still correctly deferred; the handoff's "enterprise member non-owner bookings access" question remains open and should be resolved before any of these.
@@ -4684,6 +4789,7 @@ No admin credentials available in this environment (same limitation as every pri
 ### Recommended next milestone
 
 **Admin Bookings Phase B2b — status actions**, per the user's own proposed sequencing:
+
 - `canManageBookings` in `lib/admin/rbac.ts`.
 - 1–2 explicit, audited, idempotent actions to start — e.g. `POST /api/admin/bookings/[id]/cancel` (admin override, independent of the user-facing `EDITABLE_STATUSES` gate in `app/api/bookings/[id]/route.ts`) and/or `POST /api/admin/bookings/[id]/confirm`. Each should call `writeAuditLog` with `entityType: ENTITY_TYPES.BOOKING`, same as this milestone.
 - Only after B2b: field edits (date/time reassignment, participant changes, enterprise reassociation, payment overrides) — still correctly deferred per the original recommendation until support workflows around enterprise-member booking access are clearer.
@@ -4761,6 +4867,7 @@ Recommend a real browser click-through (list page filters/pagination, detail pag
 ### Recommended next milestone
 
 **Admin Bookings Phase B2 — mutations:**
+
 - `canManageBookings` in `lib/admin/rbac.ts` (ADMIN minimum, matching the enterprise-management tier).
 - Likely actions: cancel a booking (admin override, independent of the user-facing `EDITABLE_STATUSES` gate in `app/api/bookings/[id]/route.ts`), reassign to a different enterprise, mark payment status. Each should call `writeAuditLog` with `entityType: ENTITY_TYPES.BOOKING` (already registered) so the audit section built in B1 starts showing data immediately.
 - Add action buttons to `app/(admin)/admin/bookings/[id]/page.tsx` (currently pure read-only), following the same controlled-dialog + reason-required pattern used in `components/admin/enterprise-actions.tsx`.
@@ -4786,7 +4893,7 @@ Membership creation now happens **inside the same transaction as account creatio
 
 **`app/invite/[token]/join/join-form.tsx`** — the post-registration `/login` redirect's `callbackUrl` is now `/dashboard?joined=<enterprise name>` when `joinedEnterpriseName` came back non-null, falling back to the old `/invite/[token]` destination only in the rare case it didn't (e.g. the invite got cancelled in the seconds between page load and form submit) — that page still knows how to complete or correctly explain that state, so nothing is lost in the fallback case.
 
-**`app/(dashboard)/dashboard/page.tsx`** — now reads a `joined` search param and renders a small green "You've joined {name} successfully." banner above the existing header, reusing the same visual style as the login page's success banners and the billing page's `REDIRECT_NOTICES` pattern (non-dismissable, presence-driven, same as billing's). This replaces the `SuccessCard` on `/invite/[token]` as the user-visible confirmation for this path — that card still exists and still renders for the *other* path (existing account, signs in, lands on `/invite/[token]` directly).
+**`app/(dashboard)/dashboard/page.tsx`** — now reads a `joined` search param and renders a small green "You've joined {name} successfully." banner above the existing header, reusing the same visual style as the login page's success banners and the billing page's `REDIRECT_NOTICES` pattern (non-dismissable, presence-driven, same as billing's). This replaces the `SuccessCard` on `/invite/[token]` as the user-visible confirmation for this path — that card still exists and still renders for the _other_ path (existing account, signs in, lands on `/invite/[token]` directly).
 
 **`app/login/login-form.tsx`** — unchanged from the previous session in this area (already handled the combined `registered=1&verified=1` banner text); no further changes needed since `/dashboard?joined=...` is just a `callbackUrl` value it already knows how to redirect to.
 
@@ -4808,13 +4915,13 @@ npm run build     → clean; routes unchanged
 
 Re-ran the disposable `tsx`-script approach from the previous session (real `registerUser()` against the dev DB, temp enterprise/role/invite seeded and deleted afterward), this time asserting the new atomic-accept behavior directly:
 
-| Assertion | Result |
-|---|---|
-| `result.joinedEnterpriseName === "Verify Reg2 Co"` | PASS |
-| `EnterpriseMember` row exists for `(enterpriseId, userId)` immediately after `registerUser()` returns | PASS |
-| `Invite.status` flipped to `"accepted"` | PASS |
-| Exactly one membership row (no duplicate) | PASS |
-| Password hash validates — login would succeed | PASS |
+| Assertion                                                                                             | Result |
+| ----------------------------------------------------------------------------------------------------- | ------ |
+| `result.joinedEnterpriseName === "Verify Reg2 Co"`                                                    | PASS   |
+| `EnterpriseMember` row exists for `(enterpriseId, userId)` immediately after `registerUser()` returns | PASS   |
+| `Invite.status` flipped to `"accepted"`                                                               | PASS   |
+| Exactly one membership row (no duplicate)                                                             | PASS   |
+| Password hash validates — login would succeed                                                         | PASS   |
 
 Also curl-verified via `npm run start`: unauthenticated `GET /dashboard` still 307-redirects to `/login` (no 500 from the new `searchParams` prop), and `GET /invite/<bad-token>/join` still renders "Invite not found" correctly.
 
@@ -4836,18 +4943,18 @@ Clicking a still-pending invite link addressed to a specific email is treated as
 
 ### Files changed
 
-| File | Change |
-|---|---|
-| `lib/auth/register-user.ts` | Accepts optional `inviteToken`; looks it up and computes `verifiedViaInvite`; `emailVerified` on the created `User` row now reflects it; `EmailVerificationToken` creation and `sendVerifyEmail()` are both skipped when true; `RegisterResult`'s success variant now carries `emailVerified: boolean` so callers know what actually happened (not just what they asked for) |
-| `app/api/register/route.ts` | Response body now includes `emailVerified` and a matching `message` |
-| `app/invite/[token]/join/join-form.tsx` | Sends `inviteToken` in the register request; only appends `verified=1` to the post-registration `/login` redirect when the **response** confirms `emailVerified === true` (not assumed from having sent an invite token — protects against a race where the invite was cancelled between page load and submit) |
-| `app/login/login-form.tsx` | `registered=1` banner copy now branches on `verified === "1"` ("You can log in now." vs. "Please check your email to verify your account."); the standalone `verified` banner is suppressed when shown together with `registered=1` to avoid a contradictory double banner |
+| File                                    | Change                                                                                                                                                                                                                                                                                                                                                                       |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lib/auth/register-user.ts`             | Accepts optional `inviteToken`; looks it up and computes `verifiedViaInvite`; `emailVerified` on the created `User` row now reflects it; `EmailVerificationToken` creation and `sendVerifyEmail()` are both skipped when true; `RegisterResult`'s success variant now carries `emailVerified: boolean` so callers know what actually happened (not just what they asked for) |
+| `app/api/register/route.ts`             | Response body now includes `emailVerified` and a matching `message`                                                                                                                                                                                                                                                                                                          |
+| `app/invite/[token]/join/join-form.tsx` | Sends `inviteToken` in the register request; only appends `verified=1` to the post-registration `/login` redirect when the **response** confirms `emailVerified === true` (not assumed from having sent an invite token — protects against a race where the invite was cancelled between page load and submit)                                                               |
+| `app/login/login-form.tsx`              | `registered=1` banner copy now branches on `verified === "1"` ("You can log in now." vs. "Please check your email to verify your account."); the standalone `verified` banner is suppressed when shown together with `registered=1` to avoid a contradictory double banner                                                                                                   |
 
 ### What did NOT change
 
 - The public `/signup` form and its `registerUser()` code path are untouched — no `inviteToken` is ever sent from there, so `verifiedViaInvite` is always `false` and behavior is identical to before.
 - No schema changes.
-- Password/terms/privacy validation requirements are unchanged and still enforced for invite signups — only the email-verification *step* is skipped, not any other requirement.
+- Password/terms/privacy validation requirements are unchanged and still enforced for invite signups — only the email-verification _step_ is skipped, not any other requirement.
 
 ### Checks run
 
@@ -4861,13 +4968,13 @@ npm run build     → clean; routes unchanged
 
 Ran the real `registerUser()` function (not a reimplementation) against the dev DB via a disposable `tsx` script — seeded a temporary enterprise/role/pending-invite, called `registerUser()` exactly as `join-form.tsx` would, and asserted against the live DB, then deleted every row the script created:
 
-| Assertion | Result |
-|---|---|
-| `result.emailVerified === true` | PASS |
-| Created `User.emailVerified === true` in DB | PASS |
-| No `EmailVerificationToken` row created | PASS |
-| `bcrypt.compare(password, user.passwordHash)` succeeds (so `authorize()` would let them log in immediately) | PASS |
-| No stray `Enterprise` auto-created for the new member (confirms the `accountType: "INDIVIDUAL"` steering from the previous session still holds) | PASS |
+| Assertion                                                                                                                                       | Result |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| `result.emailVerified === true`                                                                                                                 | PASS   |
+| Created `User.emailVerified === true` in DB                                                                                                     | PASS   |
+| No `EmailVerificationToken` row created                                                                                                         | PASS   |
+| `bcrypt.compare(password, user.passwordHash)` succeeds (so `authorize()` would let them log in immediately)                                     | PASS   |
+| No stray `Enterprise` auto-created for the new member (confirms the `accountType: "INDIVIDUAL"` steering from the previous session still holds) | PASS   |
 
 The mismatched-email fallback branch (`invite.email !== submitted email` → `verifiedViaInvite = false`) was **not** exercised end-to-end in this run, since that branch calls the real `sendVerifyEmail()` → Resend, and there was no safe way to trigger a real outbound email in this shared dev environment without it landing in an inbox. That branch is a single boolean condition and was verified by code review instead.
 
@@ -4883,26 +4990,29 @@ Carried forward from the earlier sessions today — a real manual click-through 
 
 ### Problem found
 
-The invite flow shipped earlier today always sent signed-out visitors to `/login?callbackUrl=...&email=...`. That's correct for someone who already has a YouMimic account, but the common case — a brand-new team member who has never signed up — has no password to log in with. They'd have had to notice the "Sign up" link themselves and fill out the full `/signup` form, including the `accountType` (Individual/Business) toggle and business name field, neither of which make sense for someone joining an *existing* enterprise as a member.
+The invite flow shipped earlier today always sent signed-out visitors to `/login?callbackUrl=...&email=...`. That's correct for someone who already has a YouMimic account, but the common case — a brand-new team member who has never signed up — has no password to log in with. They'd have had to notice the "Sign up" link themselves and fill out the full `/signup` form, including the `accountType` (Individual/Business) toggle and business name field, neither of which make sense for someone joining an _existing_ enterprise as a member.
 
 ### Fix
 
 Added a dedicated `/invite/[token]/join` page for this case, and taught the main invite page to route to it instead of `/login` when no account exists yet for the invite's email.
 
 **`app/invite/[token]/page.tsx`** — signed-out branch now does one extra check:
+
 ```
 const existingUser = await prisma.user.findUnique({ where: { email: invite.email } });
 if (existingUser) redirect("/login?callbackUrl=...&email=...");   // existing behavior
 redirect(`/invite/${token}/join`);                                 // new: no account yet
 ```
+
 Also reordered the checks so `invite.status !== "pending"` is evaluated **before** the signed-out branch — previously an already-accepted/cancelled invite would still bounce a signed-out visitor through login/join for no reason; now they see "Invite no longer active" immediately regardless of auth state. This was a latent bug in the first cut, caught while restructuring this branch.
 
 **`app/invite/[token]/join/page.tsx`** (new, server) — re-validates independently (invalid token, non-pending invite, and — defensively — an account that already exists for that email, in which case it redirects to `/login` instead) before rendering the join form. Redirects straight to `/invite/[token]` if a session already exists (lets the main page's Case D logic own that path).
 
 **`app/invite/[token]/join/join-form.tsx`** (new, client) — a trimmed copy of `signup-form.tsx`'s pattern: same `Form`/`FormField`/terms-and-privacy-click-tracking UX, but:
+
 - No account-type toggle, no business name field.
 - Email is fixed (shown as static text + a hidden `form.register("email")` field pre-filled from the invite) — not user-editable, since it must match the invite.
-- `accountType` is hardcoded to `"INDIVIDUAL"` via a hidden field. This matters: `registerUser()` only auto-creates a new `Enterprise` + owner role when `accountType === "BUSINESS"`. An invited member is joining an *existing* enterprise, so forcing `"INDIVIDUAL"` means registration skips that branch entirely — no new backend logic needed, just steering the existing `registerUser()` down its already-correct path.
+- `accountType` is hardcoded to `"INDIVIDUAL"` via a hidden field. This matters: `registerUser()` only auto-creates a new `Enterprise` + owner role when `accountType === "BUSINESS"`. An invited member is joining an _existing_ enterprise, so forcing `"INDIVIDUAL"` means registration skips that branch entirely — no new backend logic needed, just steering the existing `registerUser()` down its already-correct path.
 - Still requires `acceptTerms`/`acceptPrivacyPolicy` (legal requirement preserved, not skipped).
 - On success, redirects to `/login?registered=1&callbackUrl=/invite/[token]&email=<email>` — same continuation mechanism as the main signup form, so email verification → login → back to `/invite/[token]` → membership creation all just work, unchanged.
 
@@ -4912,14 +5022,14 @@ Also reordered the checks so `invite.status !== "pending"` is evaluated **before
 
 ### Files changed
 
-| File | Status |
-|---|---|
-| `components/invite/invite-status-cards.tsx` | Created — shared `InviteShell`/`InvalidInviteCard`/`AlreadyHandledCard` |
-| `app/invite/[token]/page.tsx` | Updated — reordered status/session checks; branches to `/join` when no account exists |
-| `app/invite/[token]/join/page.tsx` | Created — server page, re-validates, renders `JoinForm` |
-| `app/invite/[token]/join/join-form.tsx` | Created — trimmed signup form for invited members |
-| `lib/validations/signup-form.ts` | Created — shared `confirmPasswordSchema` |
-| `app/signup/signup-form.tsx` | Updated — now imports `confirmPasswordSchema` instead of defining it inline |
+| File                                        | Status                                                                                |
+| ------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `components/invite/invite-status-cards.tsx` | Created — shared `InviteShell`/`InvalidInviteCard`/`AlreadyHandledCard`               |
+| `app/invite/[token]/page.tsx`               | Updated — reordered status/session checks; branches to `/join` when no account exists |
+| `app/invite/[token]/join/page.tsx`          | Created — server page, re-validates, renders `JoinForm`                               |
+| `app/invite/[token]/join/join-form.tsx`     | Created — trimmed signup form for invited members                                     |
+| `lib/validations/signup-form.ts`            | Created — shared `confirmPasswordSchema`                                              |
+| `app/signup/signup-form.tsx`                | Updated — now imports `confirmPasswordSchema` instead of defining it inline           |
 
 ### What did NOT change
 
@@ -4967,13 +5077,13 @@ Same as the earlier session today: a manual click-through with a real invite, no
 
 All in `app/invite/[token]/page.tsx` (server component, `force-dynamic`):
 
-| Case | Behavior |
-|---|---|
-| Token doesn't resolve to any `Invite` | `InvalidInviteCard` — "This invite link is invalid or no longer available." No throw, no 500. |
-| `Invite.status !== "pending"` | `AlreadyHandledCard` — "This invite has already been used or is no longer active." |
-| Signed-out visitor | `redirect("/login?callbackUrl=/invite/[token]&email=<invite.email>")` — no separate token param needed since the callback URL itself re-enters this page. |
-| Signed-in, email mismatch | `WrongAccountCard` — explains the mismatch, shows the invited email, offers sign-out + back-to-dashboard. Does **not** auto-accept. |
-| Signed-in, matching email, pending | Runs `acceptInvite()`, then `SuccessCard` — "You've joined {enterprise} successfully" with a continue-to-dashboard button. |
+| Case                                  | Behavior                                                                                                                                                  |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Token doesn't resolve to any `Invite` | `InvalidInviteCard` — "This invite link is invalid or no longer available." No throw, no 500.                                                             |
+| `Invite.status !== "pending"`         | `AlreadyHandledCard` — "This invite has already been used or is no longer active."                                                                        |
+| Signed-out visitor                    | `redirect("/login?callbackUrl=/invite/[token]&email=<invite.email>")` — no separate token param needed since the callback URL itself re-enters this page. |
+| Signed-in, email mismatch             | `WrongAccountCard` — explains the mismatch, shows the invited email, offers sign-out + back-to-dashboard. Does **not** auto-accept.                       |
+| Signed-in, matching email, pending    | Runs `acceptInvite()`, then `SuccessCard` — "You've joined {enterprise} successfully" with a continue-to-dashboard button.                                |
 
 ### Acceptance transaction — `lib/invites/accept-invite.ts`
 
@@ -5012,15 +5122,15 @@ Chose **`/dashboard`**, not `/dashboard/settings`. Settings' "Team" card is owne
 
 ### Files changed
 
-| File | Status |
-|---|---|
-| `lib/invites/accept-invite.ts` | Created — transaction helper |
-| `app/invite/[token]/page.tsx` | Created — all 5 states |
-| `app/login/login-form.tsx` | Updated — `email` searchParam prefill |
-| `app/signup/page.tsx` | Rewritten — thin server wrapper + `Suspense` |
-| `app/signup/signup-form.tsx` | Created — moved client form logic; added `callbackUrl`/`email` handling |
-| `lib/auth/register-user.ts` | Updated — optional `callbackUrl` threaded into emailed `verifyUrl` |
-| `app/api/verify-email/route.ts` | Updated — forwards `callbackUrl` onto the `/login` redirect |
+| File                            | Status                                                                  |
+| ------------------------------- | ----------------------------------------------------------------------- |
+| `lib/invites/accept-invite.ts`  | Created — transaction helper                                            |
+| `app/invite/[token]/page.tsx`   | Created — all 5 states                                                  |
+| `app/login/login-form.tsx`      | Updated — `email` searchParam prefill                                   |
+| `app/signup/page.tsx`           | Rewritten — thin server wrapper + `Suspense`                            |
+| `app/signup/signup-form.tsx`    | Created — moved client form logic; added `callbackUrl`/`email` handling |
+| `lib/auth/register-user.ts`     | Updated — optional `callbackUrl` threaded into emailed `verifyUrl`      |
+| `app/api/verify-email/route.ts` | Updated — forwards `callbackUrl` onto the `/login` redirect             |
 
 ### What did NOT change
 
@@ -5076,7 +5186,7 @@ npm run build     → clean; 28 routes; /invite/[token] ƒ Dynamic added; /signu
 ### Design decisions (not explicit in the schema — documented here)
 
 1. **New owner must already be an `EnterpriseMember`.** The task spec allowed either "already a member" or "can be safely added as a member." There is no product rule anywhere in the codebase for auto-promoting an arbitrary user into an enterprise, and the repo has no user-search/combobox UI component (only a native-style `Select`), so building a global user picker would have been scope creep. Transfer-ownership therefore requires the selected user to already appear in `enterprise.members`; the UI's "New owner" dropdown is populated directly from the enterprise's own member list (already fetched by the detail page), not a new search endpoint.
-2. **All four new audit-log entries use `entityId: enterprise.id`, never a member/invite id.** The existing GET route recomputes "related ids" from *current* members/invites on every read. If a removed member's row (or, less critically, an invite) were used as `entityId`, that log entry would fall out of the queryable set the moment the member row is deleted, since it would no longer appear in the recomputed `relatedIds` list. Anchoring every mutation's `entityId` to the enterprise's own id (which is always in `relatedIds`) guarantees the action stays visible in the enterprise's audit trail permanently. The removed member's user id is still recorded in `targetUserId` and `metadata`.
+2. **All four new audit-log entries use `entityId: enterprise.id`, never a member/invite id.** The existing GET route recomputes "related ids" from _current_ members/invites on every read. If a removed member's row (or, less critically, an invite) were used as `entityId`, that log entry would fall out of the queryable set the moment the member row is deleted, since it would no longer appear in the recomputed `relatedIds` list. Anchoring every mutation's `entityId` to the enterprise's own id (which is always in `relatedIds`) guarantees the action stays visible in the enterprise's audit trail permanently. The removed member's user id is still recorded in `targetUserId` and `metadata`.
 3. **Ownership transfer never touches `EnterpriseMember` rows.** The new owner keeps their existing membership row (with whatever role they had); the old owner is not backfilled into `EnterpriseMember`. This matches the Phase E1 note ("...or leave them with no enterprise affiliation") and avoids inventing role-reassignment logic that wasn't requested. `Enterprise.ownerUserId` is a required, single-value field, so there is no code path that can produce an ownerless enterprise — the transfer is a single atomic field update.
 4. **Invite resend reuses the existing `token`** rather than rotating it. There is no token-rotation precedent anywhere in the codebase (`app/api/invites/route.ts` mints a token once at creation); reusing it keeps previously-sent copies of the email valid too, which is expected behavior for "resend."
 5. **`canActOnUser` reused for privilege protection.** Transfer-owner checks it against both the outgoing and incoming owner's `adminRole`; remove-member checks it against the target member's `adminRole`. This was not explicitly requested per-route but directly implements the task's "non-'highest' admin roles cannot act on protected entities" requirement using infrastructure that already existed for the same purpose on the users API.
@@ -5085,12 +5195,12 @@ npm run build     → clean; 28 routes; /invite/[token] ƒ Dynamic added; /signu
 
 All four require a JSON body, `auth()`, and a permission check; all return `401`/`403`/`404`/`409`/`422` as appropriate and write an `AdminLog` row on success only.
 
-| Route | RBAC | Body | Notes |
-|---|---|---|---|
-| `POST /api/admin/enterprises/[id]/transfer-owner` | `canManageEnterprises` | `{ newOwnerUserId, reason }` | 409 if already owner; 422 if new owner isn't an existing member; 409 if new owner is suspended; 403 if either owner is a protected (`SUPER_ADMIN`) admin account the caller can't act on. Action: `transfer_enterprise_owner`. |
-| `POST /api/admin/enterprises/[id]/remove-member` | `canManageEnterpriseMembers` | `{ memberUserId, reason }` | 403 if `memberUserId` is the current owner; 404 if not a member; 403 if member is a protected admin account. Action: `remove_enterprise_member`. |
-| `POST /api/admin/enterprises/[id]/resend-invite` | `canManageEnterpriseMembers` | `{ inviteId, reason? }` | 409 if invite isn't `pending`; 502 (no audit write) if the email send throws. Action: `resend_enterprise_invite`. |
-| `POST /api/admin/enterprises/[id]/cancel-invite` | `canManageEnterpriseMembers` | `{ inviteId, reason }` | 409 if invite isn't `pending`; sets `status: "cancelled"` (row is kept, not deleted). Action: `cancel_enterprise_invite`. |
+| Route                                             | RBAC                         | Body                         | Notes                                                                                                                                                                                                                          |
+| ------------------------------------------------- | ---------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `POST /api/admin/enterprises/[id]/transfer-owner` | `canManageEnterprises`       | `{ newOwnerUserId, reason }` | 409 if already owner; 422 if new owner isn't an existing member; 409 if new owner is suspended; 403 if either owner is a protected (`SUPER_ADMIN`) admin account the caller can't act on. Action: `transfer_enterprise_owner`. |
+| `POST /api/admin/enterprises/[id]/remove-member`  | `canManageEnterpriseMembers` | `{ memberUserId, reason }`   | 403 if `memberUserId` is the current owner; 404 if not a member; 403 if member is a protected admin account. Action: `remove_enterprise_member`.                                                                               |
+| `POST /api/admin/enterprises/[id]/resend-invite`  | `canManageEnterpriseMembers` | `{ inviteId, reason? }`      | 409 if invite isn't `pending`; 502 (no audit write) if the email send throws. Action: `resend_enterprise_invite`.                                                                                                              |
+| `POST /api/admin/enterprises/[id]/cancel-invite`  | `canManageEnterpriseMembers` | `{ inviteId, reason }`       | 409 if invite isn't `pending`; sets `status: "cancelled"` (row is kept, not deleted). Action: `cancel_enterprise_invite`.                                                                                                      |
 
 New Zod schemas in `lib/validations/admin.ts`: `transferOwnerSchema`, `removeMemberSchema`, `resendInviteSchema`, `cancelInviteSchema`.
 
@@ -5158,6 +5268,7 @@ Not performed in this session — no admin credentials were available in this en
 ### API routes added
 
 **`GET /api/admin/enterprises`** — paginated, searchable, filterable list.
+
 - Query params: `page`, `pageSize` (max 100), `search` (matches enterprise name OR owner email), `subscriptionStatus` (`SubscriptionStatus` enum value, `"none"`, or `"all"`), `planType` (`PlanType` enum value or `"all"`), `sortBy` (`name` | `createdAt` | `ownerEmail`), `sortOrder`.
 - Validated via new `listEnterprisesQuerySchema` in `lib/validations/admin.ts`.
 - RBAC: `canViewEnterprises` (401 if no session, 403 if insufficient role).
@@ -5165,6 +5276,7 @@ Not performed in this session — no admin credentials were available in this en
 - No audit log write (read-only).
 
 **`GET /api/admin/enterprises/[id]`** — detail view.
+
 - RBAC: same as list; 404 if enterprise not found.
 - Response: `{ id, name, planType, subscriptionStatus, createdAt, owner, members[], invites[], auditLog[] }`.
 - `members[]`: `{ id, email, name, role, joinedAt: null }` (see schema note above).
@@ -5178,14 +5290,14 @@ Not performed in this session — no admin credentials were available in this en
 
 ### Files changed
 
-| File | Change |
-|---|---|
-| `lib/validations/admin.ts` | Added `PLAN_TYPES`, `SUBSCRIPTION_STATUSES`, `listEnterprisesQuerySchema` |
-| `app/api/admin/enterprises/route.ts` | **Created** — GET paginated list |
-| `app/api/admin/enterprises/[id]/route.ts` | **Created** — GET detail |
-| `app/(admin)/admin/enterprises/page.tsx` | **Created** — client list page |
-| `app/(admin)/admin/enterprises/[id]/page.tsx` | **Created** — server detail page |
-| `components/admin/admin-shell.tsx` | Added "Enterprises" nav item (`Building2` icon) |
+| File                                          | Change                                                                    |
+| --------------------------------------------- | ------------------------------------------------------------------------- |
+| `lib/validations/admin.ts`                    | Added `PLAN_TYPES`, `SUBSCRIPTION_STATUSES`, `listEnterprisesQuerySchema` |
+| `app/api/admin/enterprises/route.ts`          | **Created** — GET paginated list                                          |
+| `app/api/admin/enterprises/[id]/route.ts`     | **Created** — GET detail                                                  |
+| `app/(admin)/admin/enterprises/page.tsx`      | **Created** — client list page                                            |
+| `app/(admin)/admin/enterprises/[id]/page.tsx` | **Created** — server detail page                                          |
+| `components/admin/admin-shell.tsx`            | Added "Enterprises" nav item (`Building2` icon)                           |
 
 ### What did NOT change
 
@@ -5211,6 +5323,7 @@ npm run build     → clean; 4 new routes (/admin/enterprises ƒ, /admin/enterpr
 ### Recommended next milestone
 
 **Admin Phase E3 — Enterprise mutations:**
+
 - `POST /api/admin/enterprises/[id]/transfer-ownership`
 - `POST /api/admin/enterprises/[id]/members/[memberId]/remove`
 - `POST /api/admin/enterprises/[id]/invites/[inviteId]/resend` or `/cancel`
@@ -5234,28 +5347,31 @@ npm run build     → clean; 4 new routes (/admin/enterprises ƒ, /admin/enterpr
 ### Enterprise model summary
 
 **`Enterprise`**
+
 - `id`, `name`, `ownerUserId` (FK → `User.id`), `status` (default `"active"`), `createdAt`
 - Relations: `owner User`, `members EnterpriseMember[]`, `subscriptions Subscription[]`, `avatars Avatar[]`, `bookings Booking[]`, `invites Invite[]`
 - Indexed on `ownerUserId`
 
 **`EnterpriseMember`**
+
 - `id`, `enterpriseId`, `userId`, `roleId`
 - Relations: `enterprise Enterprise`, `user User`, `role Role`
 - Unique constraint: `(enterpriseId, userId)` — a user can only be a member of a given enterprise once
 
 **`Invite`**
+
 - `id`, `enterpriseId`, `email`, `roleId`, `token` (unique), `status` (default `"pending"`), `invitedById?`, `createdAt`
 - No relation back to the sending user is enforced at DB level; `invitedById` is nullable
 - Acceptance page (`/invite/[token]`) is not yet built — emails link to it but it 404s
 
 ### Ownership vs membership in the application
 
-| Context | Owner detection | Member detection |
-|---|---|---|
-| `/dashboard` | `enterprise.findFirst({ where: { ownerUserId } })` | Not checked — non-owners see `IndividualGettingStarted` |
-| `/dashboard/billing` | `enterprise.findMany({ where: { ownerUserId } })` | `enterpriseMember.findMany({ where: { userId, enterprise: { ownerUserId: { not: userId } } } })` |
-| `/dashboard/settings` | `enterprise.findFirst({ where: { ownerUserId } })` | Not checked — non-owner members have no enterprise settings section |
-| `/dashboard/bookings` | Not checked | Bookings fetched by `userId` regardless; enterprise column shows booking's tagged enterprise name |
+| Context               | Owner detection                                    | Member detection                                                                                  |
+| --------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `/dashboard`          | `enterprise.findFirst({ where: { ownerUserId } })` | Not checked — non-owners see `IndividualGettingStarted`                                           |
+| `/dashboard/billing`  | `enterprise.findMany({ where: { ownerUserId } })`  | `enterpriseMember.findMany({ where: { userId, enterprise: { ownerUserId: { not: userId } } } })`  |
+| `/dashboard/settings` | `enterprise.findFirst({ where: { ownerUserId } })` | Not checked — non-owner members have no enterprise settings section                               |
+| `/dashboard/bookings` | Not checked                                        | Bookings fetched by `userId` regardless; enterprise column shows booking's tagged enterprise name |
 
 Enterprise state is **not stamped into the JWT**. No `isEnterpriseOwner`, `enterpriseId`, or `memberships` fields exist on `Session.user`. Every page that needs enterprise context does its own Prisma read at render time.
 
@@ -5274,9 +5390,9 @@ A future "transfer ownership" admin action must touch these in a single transact
 **`lib/admin/rbac.ts`** — added 3 enterprise permission helpers:
 
 ```ts
-export function canViewEnterprises(role: AdminRoleValue): boolean   // ADMIN minimum
-export function canManageEnterprises(role: AdminRoleValue): boolean // ADMIN minimum
-export function canManageEnterpriseMembers(role: AdminRoleValue): boolean // ADMIN minimum
+export function canViewEnterprises(role: AdminRoleValue): boolean; // ADMIN minimum
+export function canManageEnterprises(role: AdminRoleValue): boolean; // ADMIN minimum
+export function canManageEnterpriseMembers(role: AdminRoleValue): boolean; // ADMIN minimum
 ```
 
 All three require `ADMIN` or higher. The existing `AdminRole` enum only has `SUPER_ADMIN`, `ADMIN`, and `BILLING_ADMIN`. The Phase E1 instruction referenced `OPERATIONS_ADMIN` and `SUPPORT_ADMIN` — those do not exist in the current schema and would require a schema migration + Prisma generate to add. Mapped to `ADMIN` minimum until that schema change is explicitly requested.
@@ -5326,6 +5442,7 @@ npm run build     → clean (routes unchanged)
 ### Recommended next milestone
 
 **Admin Phase E2 — Enterprise list and detail pages:**
+
 - `GET /api/admin/enterprises` — paginated list with search and status filter
 - `GET /api/admin/enterprises/[id]` — detail with owner, member list, subscription, audit log
 - `app/(admin)/admin/enterprises/page.tsx` — client table
@@ -5352,6 +5469,7 @@ When the `jwt` callback is invoked for a **natural token refresh** (Auth.js re-i
 ### Fix (3 files)
 
 **`auth.ts`** — removed the `if (trigger === "update")` guard from the DB re-query block. The block now runs on every `jwt` callback invocation that is not a fresh sign-in (the `if (user)` early-return handles sign-in). This covers:
+
 - Explicit `session.update()` calls (post-checkout, post-admin-action).
 - Natural 24-hour JWT refresh cycles — the path that was previously silently skipped.
 
@@ -5395,22 +5513,22 @@ Built the first admin UI on top of the Phase 1 (schema/auth) and Phase 2 (API ro
 
 ### Routes added
 
-| Route | Description |
-|---|---|
-| `/admin` | Overview page: 4 KPI cards + recent admin activity table (last 10 logs) |
-| `/admin/users` | Paginated, searchable, filterable user table backed by `GET /api/admin/users` |
+| Route               | Description                                                                                          |
+| ------------------- | ---------------------------------------------------------------------------------------------------- |
+| `/admin`            | Overview page: 4 KPI cards + recent admin activity table (last 10 logs)                              |
+| `/admin/users`      | Paginated, searchable, filterable user table backed by `GET /api/admin/users`                        |
 | `/admin/users/[id]` | User detail: identity, account status, subscriptions, owned enterprises, audit log, 3 action buttons |
 
 ### New files
 
-| File | Description |
-|---|---|
-| `components/admin/admin-shell.tsx` | Client shell: desktop + mobile sidebar with "Admin" badge, nav items (Overview / Users), "Back to Dashboard" link, sign-out |
-| `app/(admin)/layout.tsx` | Server layout: `auth()` guard — unauthenticated → `/login`, no adminRole → `/dashboard`; renders `AdminShell` |
-| `app/(admin)/admin/page.tsx` | Server component (`force-dynamic`): 5 Prisma queries via `Promise.all`; KPI cards; recent activity table |
-| `app/(admin)/admin/users/page.tsx` | Client component: debounced search, role + status filters, paginated table; fetches `GET /api/admin/users` |
-| `app/(admin)/admin/users/[id]/page.tsx` | Server component (`force-dynamic`): direct Prisma query; identity card, account status card, subscriptions, enterprises, audit log; renders `UserActions` |
-| `components/admin/user-actions.tsx` | Client component: 3 controlled dialogs (Suspend / Reactivate / Sign Out All Sessions) wired to Phase 2 endpoints; per-dialog loading + error state; `router.refresh()` on success |
+| File                                    | Description                                                                                                                                                                       |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `components/admin/admin-shell.tsx`      | Client shell: desktop + mobile sidebar with "Admin" badge, nav items (Overview / Users), "Back to Dashboard" link, sign-out                                                       |
+| `app/(admin)/layout.tsx`                | Server layout: `auth()` guard — unauthenticated → `/login`, no adminRole → `/dashboard`; renders `AdminShell`                                                                     |
+| `app/(admin)/admin/page.tsx`            | Server component (`force-dynamic`): 5 Prisma queries via `Promise.all`; KPI cards; recent activity table                                                                          |
+| `app/(admin)/admin/users/page.tsx`      | Client component: debounced search, role + status filters, paginated table; fetches `GET /api/admin/users`                                                                        |
+| `app/(admin)/admin/users/[id]/page.tsx` | Server component (`force-dynamic`): direct Prisma query; identity card, account status card, subscriptions, enterprises, audit log; renders `UserActions`                         |
+| `components/admin/user-actions.tsx`     | Client component: 3 controlled dialogs (Suspend / Reactivate / Sign Out All Sessions) wired to Phase 2 endpoints; per-dialog loading + error state; `router.refresh()` on success |
 
 ### Design decisions
 
@@ -5443,6 +5561,7 @@ npm run build     → clean; 3 new routes: /admin ƒ, /admin/users ƒ, /admin/us
 ### Recommended next milestone
 
 Options:
+
 - **Invite acceptance flow** — `/invite/[token]` page (resolves token, adds existing user or redirects new user to `/signup?invite={token}`)
 - **Admin login error message** — wire `account_suspended` code into `login-form.tsx` to show a descriptive message
 - **Payment history pagination** — lift the `take: 20` cap on payment history
@@ -5457,25 +5576,25 @@ Implemented all five admin API routes on top of the Phase 1 RBAC/audit foundatio
 
 ### Routes added
 
-| Route | Method | Description |
-|---|---|---|
-| `/api/admin/users` | GET | Paginated user list with search, filters, and stable sort |
-| `/api/admin/users/[id]` | GET | User detail with subscriptions, owned enterprises, and 20 most recent admin actions |
-| `/api/admin/users/[id]/suspend` | POST | Suspend a user; `reason` required |
-| `/api/admin/users/[id]/reactivate` | POST | Clear suspension; `reason` optional |
-| `/api/admin/users/[id]/revoke-sessions` | POST | Increment `sessionVersion`; `reason` optional |
+| Route                                   | Method | Description                                                                         |
+| --------------------------------------- | ------ | ----------------------------------------------------------------------------------- |
+| `/api/admin/users`                      | GET    | Paginated user list with search, filters, and stable sort                           |
+| `/api/admin/users/[id]`                 | GET    | User detail with subscriptions, owned enterprises, and 20 most recent admin actions |
+| `/api/admin/users/[id]/suspend`         | POST   | Suspend a user; `reason` required                                                   |
+| `/api/admin/users/[id]/reactivate`      | POST   | Clear suspension; `reason` optional                                                 |
+| `/api/admin/users/[id]/revoke-sessions` | POST   | Increment `sessionVersion`; `reason` optional                                       |
 
 ### GET /api/admin/users — query parameters
 
-| Param | Type | Default | Notes |
-|---|---|---|---|
-| `page` | integer ≥ 1 | 1 | |
-| `pageSize` | 1–100 | 20 | Hard cap at 100 |
-| `search` | string ≤ 200 chars | — | Case-insensitive match on `name` OR `email` |
-| `adminRole` | enum or `"all"` | `"all"` | `SUPER_ADMIN`, `ADMIN`, `BILLING_ADMIN` |
-| `isSuspended` | `"true"` \| `"false"` \| `"all"` | `"all"` | |
-| `sortBy` | `createdAt` \| `name` \| `email` | `createdAt` | |
-| `sortOrder` | `asc` \| `desc` | `desc` | |
+| Param         | Type                             | Default     | Notes                                       |
+| ------------- | -------------------------------- | ----------- | ------------------------------------------- |
+| `page`        | integer ≥ 1                      | 1           |                                             |
+| `pageSize`    | 1–100                            | 20          | Hard cap at 100                             |
+| `search`      | string ≤ 200 chars               | —           | Case-insensitive match on `name` OR `email` |
+| `adminRole`   | enum or `"all"`                  | `"all"`     | `SUPER_ADMIN`, `ADMIN`, `BILLING_ADMIN`     |
+| `isSuspended` | `"true"` \| `"false"` \| `"all"` | `"all"`     |                                             |
+| `sortBy`      | `createdAt` \| `name` \| `email` | `createdAt` |                                             |
+| `sortOrder`   | `asc` \| `desc`                  | `desc`      |                                             |
 
 Stable pagination: secondary sort on `id: "asc"` prevents page drift when the primary sort key has duplicates. Response includes `{ users, pagination: { page, pageSize, total, totalPages } }`.
 
@@ -5500,14 +5619,14 @@ All routes use `satisfies Prisma.UserSelect` or inline select objects. `password
 
 ### Files changed
 
-| File | Change |
-|---|---|
-| `lib/validations/admin.ts` | **Created** — `listUsersQuerySchema`, `suspendUserSchema`, `adminActionSchema` |
-| `app/api/admin/users/route.ts` | **Created** — GET paginated list |
-| `app/api/admin/users/[id]/route.ts` | **Created** — GET user detail |
-| `app/api/admin/users/[id]/suspend/route.ts` | **Created** — POST suspend |
-| `app/api/admin/users/[id]/reactivate/route.ts` | **Created** — POST reactivate |
-| `app/api/admin/users/[id]/revoke-sessions/route.ts` | **Created** — POST revoke sessions |
+| File                                                | Change                                                                         |
+| --------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `lib/validations/admin.ts`                          | **Created** — `listUsersQuerySchema`, `suspendUserSchema`, `adminActionSchema` |
+| `app/api/admin/users/route.ts`                      | **Created** — GET paginated list                                               |
+| `app/api/admin/users/[id]/route.ts`                 | **Created** — GET user detail                                                  |
+| `app/api/admin/users/[id]/suspend/route.ts`         | **Created** — POST suspend                                                     |
+| `app/api/admin/users/[id]/reactivate/route.ts`      | **Created** — POST reactivate                                                  |
+| `app/api/admin/users/[id]/revoke-sessions/route.ts` | **Created** — POST revoke sessions                                             |
 
 ### Checks run
 
@@ -5533,6 +5652,7 @@ npm run build     → clean; 33 routes (5 new /api/admin/... ƒ Dynamic); ƒ Pro
 ### Recommended next milestone
 
 **Admin area Phase 3 — UI pages:**
+
 - `app/(admin)/layout.tsx` + `AdminShell` component (sidebar/header, "Admin" label)
 - `app/(admin)/admin/page.tsx` — KPI cards (total users, suspended count, recent audit log entries)
 - `app/(admin)/admin/users/page.tsx` — paginated table consuming `GET /api/admin/users`
@@ -5551,6 +5671,7 @@ Implemented Phase 1 of the admin area: database schema, auth layer, middleware g
 **New enum `AdminRole`:** `SUPER_ADMIN | ADMIN | BILLING_ADMIN`
 
 **`User` model — 5 new fields:**
+
 - `adminRole AdminRole?` — null for regular users
 - `isSuspended Boolean @default(false)`
 - `suspendedAt DateTime?`
@@ -5558,6 +5679,7 @@ Implemented Phase 1 of the admin area: database schema, auth layer, middleware g
 - `sessionVersion Int @default(1)` — incremented when admin revokes sessions
 
 **`AdminLog` model — 2 new fields + new relation:**
+
 - `targetUserId String?` — the user being acted upon
 - `reason String?` — admin's stated reason for the action
 - `targetUser User? @relation("AdminLogTarget", ...)` — named relation back to User
@@ -5570,6 +5692,7 @@ Migration: `20260705231649_add_admin_fields` — fully additive, no data loss ri
 **`next-auth.d.ts`** — Extended `Session.user`, `User`, and `JWT` interfaces with `adminRole: string | null`, `isSuspended: boolean`, `sessionVersion: number`.
 
 **`auth.ts`** — Three changes:
+
 1. **Suspended sign-in block**: `authorize()` throws `AccountSuspendedError` (code: `account_suspended`) if `user.isSuspended === true`. Suspended users cannot create new sessions.
 2. **JWT stamping at sign-in**: `adminRole`, `isSuspended`, `sessionVersion` added to the sign-in branch of the `jwt` callback.
 3. **Session revocation on `trigger === "update"`**: Re-queries `{ adminRole, isSuspended, sessionVersion }` from DB. If DB `sessionVersion > token.sessionVersion`, returns `null` to immediately invalidate the session.
@@ -5582,11 +5705,11 @@ Migration: `20260705231649_add_admin_fields` — fully additive, no data loss ri
 
 ### New files
 
-| File | Description |
-|---|---|
-| `app/suspended/page.tsx` | Static page for suspended accounts — contact support email, sign-out + back-to-login buttons |
-| `lib/admin/rbac.ts` | Permission helpers: `canViewUsers`, `canSuspendUser`, `canReactivateUser`, `canRevokeSessions`, `canViewAuditLog`, `canActOnUser` — hierarchy BILLING_ADMIN < ADMIN < SUPER_ADMIN |
-| `lib/admin/audit.ts` | `writeAuditLog(input)` — typed wrapper around `prisma.adminLog.create`; all Phase 2 API mutations must call this |
+| File                     | Description                                                                                                                                                                       |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app/suspended/page.tsx` | Static page for suspended accounts — contact support email, sign-out + back-to-login buttons                                                                                      |
+| `lib/admin/rbac.ts`      | Permission helpers: `canViewUsers`, `canSuspendUser`, `canReactivateUser`, `canRevokeSessions`, `canViewAuditLog`, `canActOnUser` — hierarchy BILLING_ADMIN < ADMIN < SUPER_ADMIN |
+| `lib/admin/audit.ts`     | `writeAuditLog(input)` — typed wrapper around `prisma.adminLog.create`; all Phase 2 API mutations must call this                                                                  |
 
 ### Session revocation design
 
@@ -5602,16 +5725,16 @@ npm run build     → clean; 28 routes (added /suspended ○ Static); ƒ Proxy c
 
 ### Files changed
 
-| File | Change |
-|---|---|
-| `prisma/schema.prisma` | Added `AdminRole` enum; 5 new fields on `User`; 2 new fields + relation on `AdminLog` |
-| `prisma/migrations/20260705231649_add_admin_fields/migration.sql` | Created — applied migration |
-| `next-auth.d.ts` | Added `adminRole`, `isSuspended`, `sessionVersion` to `Session.user`, `User`, `JWT` |
-| `auth.ts` | Suspended sign-in block; stamp new JWT fields; session revocation on `trigger === "update"` |
-| `proxy.ts` | `/admin` prefix protected; suspended-user redirect; admin role redirect |
-| `app/suspended/page.tsx` | Created — suspended account page |
-| `lib/admin/rbac.ts` | Created — RBAC permission helpers |
-| `lib/admin/audit.ts` | Created — typed `writeAuditLog` helper |
+| File                                                              | Change                                                                                      |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `prisma/schema.prisma`                                            | Added `AdminRole` enum; 5 new fields on `User`; 2 new fields + relation on `AdminLog`       |
+| `prisma/migrations/20260705231649_add_admin_fields/migration.sql` | Created — applied migration                                                                 |
+| `next-auth.d.ts`                                                  | Added `adminRole`, `isSuspended`, `sessionVersion` to `Session.user`, `User`, `JWT`         |
+| `auth.ts`                                                         | Suspended sign-in block; stamp new JWT fields; session revocation on `trigger === "update"` |
+| `proxy.ts`                                                        | `/admin` prefix protected; suspended-user redirect; admin role redirect                     |
+| `app/suspended/page.tsx`                                          | Created — suspended account page                                                            |
+| `lib/admin/rbac.ts`                                               | Created — RBAC permission helpers                                                           |
+| `lib/admin/audit.ts`                                              | Created — typed `writeAuditLog` helper                                                      |
 
 ### Remaining issues (carried forward)
 
@@ -5628,6 +5751,7 @@ npm run build     → clean; 28 routes (added /suspended ○ Static); ƒ Proxy c
 ### Recommended next milestone
 
 **Admin area Phase 2 — API routes:**
+
 1. `GET /api/admin/users` — paginated user list with search/filters
 2. `GET /api/admin/users/[id]` — user detail + subscription + recent audit log
 3. `POST /api/admin/users/[id]/suspend` — suspend + `writeAuditLog` + reason required
@@ -5658,8 +5782,8 @@ The API layer (`userHasActiveSubscription` in the bookings route) always does a 
 
 ### Files changed
 
-| File | Change |
-|---|---|
+| File                                                                    | Change                                                                                    |
+| ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | `app/(dashboard)/dashboard/checkout/success/subscription-activator.tsx` | Added `activated` ref guard; added `.catch()` to redirect regardless of `update()` result |
 
 ### Checks run
@@ -5701,6 +5825,7 @@ Fixed three related bugs discovered after the post-checkout session refresh feat
 `/dashboard/bookings` was redirecting enterprise owners even after they subscribed. Root cause: `Subscription` records for ENTERPRISE plans have `userId = null` (they link via `enterpriseId` instead). Both `lib/subscription.ts` and `auth.ts` only queried by `userId`, so enterprise subscriptions were never found → `hasActiveSubscription` was always `false`.
 
 **Fix in `lib/subscription.ts`:** `userHasActiveSubscription` now runs two sequential checks:
+
 1. Personal subscription by `userId` (CREATOR plan)
 2. Owned-enterprise subscription via `enterprise: { ownerUserId: userId }` (ENTERPRISE plan)
 
@@ -5714,12 +5839,12 @@ Moving `SessionProvider` to `app/layout.tsx` caused `/api/auth/session` to be po
 
 ### Files changed
 
-| File | Change |
-|---|---|
-| `lib/subscription.ts` | Added owned-enterprise subscription check alongside personal subscription check |
-| `auth.ts` | Replaced inline Prisma queries with `userHasActiveSubscription`; removed unused `SubscriptionStatus` import |
-| `app/layout.tsx` | Removed `SessionProvider` (was added then removed in same session) |
-| `app/(dashboard)/dashboard/checkout/success/page.tsx` | Added scoped `SessionProvider` wrapping the Suspense boundary |
+| File                                                  | Change                                                                                                      |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `lib/subscription.ts`                                 | Added owned-enterprise subscription check alongside personal subscription check                             |
+| `auth.ts`                                             | Replaced inline Prisma queries with `userHasActiveSubscription`; removed unused `SubscriptionStatus` import |
+| `app/layout.tsx`                                      | Removed `SessionProvider` (was added then removed in same session)                                          |
+| `app/(dashboard)/dashboard/checkout/success/page.tsx` | Added scoped `SessionProvider` wrapping the Suspense boundary                                               |
 
 ### Checks run
 
@@ -5771,21 +5896,21 @@ Implemented the post-subscription session refresh flow so that users are not blo
 
 ### Scenario verification (code-inspection)
 
-| Scenario | Flow |
-|---|---|
-| CREATOR checkout success | `update()` re-queries DB → `hasActiveSubscription=true` → `/dashboard/bookings` |
-| ENTERPRISE checkout success | `update()` → `/dashboard/billing` |
-| Unsubscribed user hits bookings | Proxy gate still redirects → `/dashboard/billing?reason=subscription-required` |
-| Crafted external `redirect` | Clamped to `/dashboard` |
+| Scenario                        | Flow                                                                            |
+| ------------------------------- | ------------------------------------------------------------------------------- |
+| CREATOR checkout success        | `update()` re-queries DB → `hasActiveSubscription=true` → `/dashboard/bookings` |
+| ENTERPRISE checkout success     | `update()` → `/dashboard/billing`                                               |
+| Unsubscribed user hits bookings | Proxy gate still redirects → `/dashboard/billing?reason=subscription-required`  |
+| Crafted external `redirect`     | Clamped to `/dashboard`                                                         |
 
 ### Files changed
 
-| File | Change |
-|---|---|
-| `auth.ts` | Added `trigger`; `trigger === "update"` re-queries subscription |
-| `app/api/stripe/checkout-session/route.ts` | `success_url` → `/dashboard/checkout/success?redirect=...`; `cancel_url` → `/dashboard/billing` |
-| `app/(dashboard)/dashboard/checkout/success/page.tsx` | **Created** — server component + Suspense |
-| `app/(dashboard)/dashboard/checkout/success/subscription-activator.tsx` | **Created** — client activator |
+| File                                                                    | Change                                                                                          |
+| ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `auth.ts`                                                               | Added `trigger`; `trigger === "update"` re-queries subscription                                 |
+| `app/api/stripe/checkout-session/route.ts`                              | `success_url` → `/dashboard/checkout/success?redirect=...`; `cancel_url` → `/dashboard/billing` |
+| `app/(dashboard)/dashboard/checkout/success/page.tsx`                   | **Created** — server component + Suspense                                                       |
+| `app/(dashboard)/dashboard/checkout/success/subscription-activator.tsx` | **Created** — client activator                                                                  |
 
 ### Checks run
 
@@ -5821,6 +5946,7 @@ Added a `reason=subscription-required` query param to the bookings subscription-
 ### Changes
 
 **`proxy.ts`** — redirect now includes a `reason` param:
+
 ```ts
 const url = new URL("/dashboard/billing", nextUrl.origin);
 url.searchParams.set("reason", "subscription-required");
@@ -5828,6 +5954,7 @@ return NextResponse.redirect(url);
 ```
 
 **`app/(dashboard)/dashboard/billing/page.tsx`**:
+
 - Added `REDIRECT_NOTICES` record mapping known reason strings to fixed copy. Arbitrary query values produce no output.
 - `BillingPage` now accepts `{ searchParams: Promise<{ reason?: string }> }` (matching the async searchParams pattern used by `verify-email/page.tsx`).
 - `reason` is awaited and looked up in `REDIRECT_NOTICES`; the result is `null` for unknown/absent values.
@@ -5842,17 +5969,17 @@ return NextResponse.redirect(url);
 
 ### Scenario verification (code-inspection)
 
-| Scenario | `reason` param | Notice shown |
-|---|---|---|
+| Scenario                                       | `reason` param          | Notice shown                                                                       |
+| ---------------------------------------------- | ----------------------- | ---------------------------------------------------------------------------------- |
 | Redirected from `/dashboard/bookings` (no sub) | `subscription-required` | ✓ "A subscription is required to access Bookings. Subscribe below to get started." |
-| Direct visit to `/dashboard/billing` | absent | ✗ |
-| Unknown / injected `reason` value | e.g. `xss-attempt` | ✗ (not in whitelist) |
+| Direct visit to `/dashboard/billing`           | absent                  | ✗                                                                                  |
+| Unknown / injected `reason` value              | e.g. `xss-attempt`      | ✗ (not in whitelist)                                                               |
 
 ### Files changed
 
-| File | Change |
-|---|---|
-| `proxy.ts` | Bookings redirect: add `reason=subscription-required` query param |
+| File                                         | Change                                                            |
+| -------------------------------------------- | ----------------------------------------------------------------- |
+| `proxy.ts`                                   | Bookings redirect: add `reason=subscription-required` query param |
 | `app/(dashboard)/dashboard/billing/page.tsx` | `REDIRECT_NOTICES` map; async `searchParams`; amber notice banner |
 
 ### Checks run
@@ -5899,6 +6026,7 @@ Changed the redirect destination for unauthenticated bookings access from `/pric
 ### What changed
 
 Single redirect URL in `proxy.ts` line 41–44:
+
 - Before: `new URL("/pricing", nextUrl.origin)` + `url.searchParams.set("reason", "subscription-required")`
 - After: `new URL("/dashboard/billing", nextUrl.origin)` (no query param needed; billing page is self-explanatory)
 
@@ -5906,16 +6034,16 @@ The `reason` query param was only consumed by the public pricing page. The billi
 
 ### Scenario verification (code-inspection)
 
-| Scenario | Guard triggered | Redirect destination |
-|---|---|---|
-| Unauthenticated user hits `/dashboard/bookings` | `isProtected && !session` | `/login?callbackUrl=/dashboard/bookings` |
-| Authenticated, no active sub | `!user.hasActiveSubscription` | `/dashboard/billing` |
-| Authenticated, active sub | No guard triggered | `/dashboard/bookings` (pass-through) |
+| Scenario                                        | Guard triggered               | Redirect destination                     |
+| ----------------------------------------------- | ----------------------------- | ---------------------------------------- |
+| Unauthenticated user hits `/dashboard/bookings` | `isProtected && !session`     | `/login?callbackUrl=/dashboard/bookings` |
+| Authenticated, no active sub                    | `!user.hasActiveSubscription` | `/dashboard/billing`                     |
+| Authenticated, active sub                       | No guard triggered            | `/dashboard/bookings` (pass-through)     |
 
 ### Files changed
 
-| File | Change |
-|---|---|
+| File       | Change                                                                                                            |
+| ---------- | ----------------------------------------------------------------------------------------------------------------- |
 | `proxy.ts` | Redirect target for unsubscribed bookings access: `/pricing` → `/dashboard/billing`; removed `reason` query param |
 
 ### Checks run
@@ -5954,11 +6082,11 @@ Updated `resolveAction` in `/dashboard/billing` so enterprise owners see a Subsc
 
 **New behaviour (all driven by `resolveAction`, no new JSX conditionals):**
 
-| Enterprise subscription state | Action returned | UI shown |
-|---|---|---|
-| None / CANCELED / INCOMPLETE_EXPIRED | `{ type: "checkout", planType: "ENTERPRISE", enterpriseId }` | Subscribe button |
-| INCOMPLETE | `{ type: "checkout", planType: "ENTERPRISE", enterpriseId }` | Complete checkout button |
-| ACTIVE / TRIALING / PAST_DUE / UNPAID / PAUSED | `{ type: "managed" }` | Contact-sales note |
+| Enterprise subscription state                  | Action returned                                              | UI shown                 |
+| ---------------------------------------------- | ------------------------------------------------------------ | ------------------------ |
+| None / CANCELED / INCOMPLETE_EXPIRED           | `{ type: "checkout", planType: "ENTERPRISE", enterpriseId }` | Subscribe button         |
+| INCOMPLETE                                     | `{ type: "checkout", planType: "ENTERPRISE", enterpriseId }` | Complete checkout button |
+| ACTIVE / TRIALING / PAST_DUE / UNPAID / PAUSED | `{ type: "managed" }`                                        | Contact-sales note       |
 
 **Personal plan section gate** (`!isEnterpriseOwner`) from the previous session is preserved — enterprise owners still cannot see or interact with personal plan choices.
 
@@ -5966,18 +6094,18 @@ Updated `resolveAction` in `/dashboard/billing` so enterprise owners see a Subsc
 
 ### Scenario verification (code-inspection)
 
-| User scenario | Personal plan section | Enterprise plan section | Checkout action visible |
-|---|---|---|---|
-| Personal-only, no sub | ✓ Shown, Subscribe | Hidden | ✓ Yes (CREATOR) |
-| Personal-only, active sub | ✓ Shown, Manage billing | Hidden | No (portal) |
-| Enterprise owner, no sub | Hidden | ✓ Shown, **Subscribe** | ✓ Yes (ENTERPRISE) |
-| Enterprise owner, active sub | Hidden | ✓ Shown, contact-sales note | No |
-| Enterprise member, non-owner | ✓ Shown (own plan) | Hidden | Membership card only |
+| User scenario                | Personal plan section   | Enterprise plan section     | Checkout action visible |
+| ---------------------------- | ----------------------- | --------------------------- | ----------------------- |
+| Personal-only, no sub        | ✓ Shown, Subscribe      | Hidden                      | ✓ Yes (CREATOR)         |
+| Personal-only, active sub    | ✓ Shown, Manage billing | Hidden                      | No (portal)             |
+| Enterprise owner, no sub     | Hidden                  | ✓ Shown, **Subscribe**      | ✓ Yes (ENTERPRISE)      |
+| Enterprise owner, active sub | Hidden                  | ✓ Shown, contact-sales note | No                      |
+| Enterprise member, non-owner | ✓ Shown (own plan)      | Hidden                      | Membership card only    |
 
 ### Files changed
 
-| File | Change |
-|---|---|
+| File                                         | Change                                                                                                                                         |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | `app/(dashboard)/dashboard/billing/page.tsx` | `resolveAction`: enterprise branch now checks subscription state before returning `managed`; checkout returned for no-sub and INCOMPLETE cases |
 
 ### Checks run
@@ -6012,31 +6140,34 @@ npm run build     → clean; routes unchanged; /dashboard/billing ƒ Dynamic
 Added section-level plan visibility gating to `/dashboard/billing` and a matching server-side guard in the checkout-session API.
 
 **UI gating (section-level):**
+
 - Enterprise owners (`ownedEnterprises.length > 0`) no longer see the "Personal plan" section at all.
 - Personal users already couldn't see the "Enterprise plans" section (gated by `ownedEnterprises.length > 0` — no change needed).
 - Enterprise members (non-owners) are unchanged: they continue to see the read-only membership cards and (if applicable) a personal plan section with no enterprise purchase controls.
 
 **API guard:**
+
 - `/api/stripe/checkout-session` now rejects `CREATOR` plan checkout requests from users who own any enterprise. Returns 403 with `"Enterprise accounts cannot subscribe to personal plans"`. This mirrors the existing `ENTERPRISE` plan guard pattern (which already rejects non-owners from subscribing to enterprise plans). Both guards now live together in the account-type validation block at the top of the handler.
 
 **What was already handled:**
+
 - Personal-only users couldn't reach enterprise plans in the UI (the enterprise sections are already gated on `ownedEnterprises.length > 0`). No UI change needed for that case.
 - Enterprise member read-only cards were already working correctly from the previous session.
 
 ### Scenario verification (code-inspection)
 
-| Scenario | Personal plan section | Enterprise plan section | Membership section | API: CREATOR checkout | API: ENTERPRISE checkout |
-|---|---|---|---|---|---|
-| Personal-only user | ✓ Shown | Hidden | Hidden | ✓ Allowed | 403 Forbidden (no owned enterprise) |
-| Enterprise owner | **Hidden** | ✓ Shown (managed note) | Hidden | **403 Forbidden** | ✓ Allowed (ownership verified) |
-| Enterprise member (non-owner) | ✓ Shown | Hidden | ✓ Shown (read-only) | ✓ Allowed | 403 Forbidden |
+| Scenario                      | Personal plan section | Enterprise plan section | Membership section  | API: CREATOR checkout | API: ENTERPRISE checkout            |
+| ----------------------------- | --------------------- | ----------------------- | ------------------- | --------------------- | ----------------------------------- |
+| Personal-only user            | ✓ Shown               | Hidden                  | Hidden              | ✓ Allowed             | 403 Forbidden (no owned enterprise) |
+| Enterprise owner              | **Hidden**            | ✓ Shown (managed note)  | Hidden              | **403 Forbidden**     | ✓ Allowed (ownership verified)      |
+| Enterprise member (non-owner) | ✓ Shown               | Hidden                  | ✓ Shown (read-only) | ✓ Allowed             | 403 Forbidden                       |
 
 ### Files changed
 
-| File | Change |
-|---|---|
+| File                                         | Change                                                                                         |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `app/(dashboard)/dashboard/billing/page.tsx` | Added `isEnterpriseOwner` flag; wrapped personal plan section in `{!isEnterpriseOwner && ...}` |
-| `app/api/stripe/checkout-session/route.ts` | Added CREATOR plan guard: rejects enterprise owners attempting personal plan checkout |
+| `app/api/stripe/checkout-session/route.ts`   | Added CREATOR plan guard: rejects enterprise owners attempting personal plan checkout          |
 
 ### Checks run
 
@@ -6079,10 +6210,10 @@ The change is in the action-resolution layer (`resolveAction`), not conditional 
 
 ### Files changed
 
-| File | Change |
-|---|---|
-| `components/dashboard/billing-actions.tsx` | Added `{ type: "managed" }` to `BillingAction`; added managed rendering path and inner guard in `BillingActionButton` |
-| `app/(dashboard)/dashboard/billing/page.tsx` | `resolveAction`: early return for enterprise; simplified lower branches to personal-plan-only |
+| File                                         | Change                                                                                                                |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `components/dashboard/billing-actions.tsx`   | Added `{ type: "managed" }` to `BillingAction`; added managed rendering path and inner guard in `BillingActionButton` |
+| `app/(dashboard)/dashboard/billing/page.tsx` | `resolveAction`: early return for enterprise; simplified lower branches to personal-plan-only                         |
 
 ### Checks run
 
@@ -6137,6 +6268,7 @@ Both dialog files switched from `zodResolver` to `standardSchemaResolver` (`@hoo
 ### UI changes (both dialogs)
 
 A location section appears inside the non-contact-sales branch, after captures count:
+
 1. Location type select — clears all dependent fields on type change.
 2. `capital_city` → capital city select (8 Australian capitals).
 3. `regional_other` → suburb/town (req), state/territory (req), postcode (req), address line 1/2 (optional), location notes (optional).
@@ -6150,16 +6282,16 @@ Added a "Location" column (`lg:table-cell`). Shows city name, suburb+state, "Mul
 
 ### Files changed
 
-| File | Change |
-|---|---|
-| `prisma/schema.prisma` | Added 2 enums; 8 nullable fields on `Booking` |
-| `prisma/migrations/20260629000000_add_capture_location/migration.sql` | **Created** — safe additive migration |
-| `lib/validations/booking.ts` | Location constants + fields + `superRefine`; Zod v4 API fixes |
-| `app/api/bookings/route.ts` | Persist all 8 location fields |
-| `app/api/bookings/[id]/route.ts` | Same for PATCH |
-| `components/dashboard/new-booking-dialog.tsx` | Location section; `standardSchemaResolver` |
-| `components/dashboard/booking-actions.tsx` | `BookingForActions` extended; EditDialog location section; `standardSchemaResolver` |
-| `app/(dashboard)/dashboard/bookings/page.tsx` | Location fields in query + mapping + table column |
+| File                                                                  | Change                                                                              |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `prisma/schema.prisma`                                                | Added 2 enums; 8 nullable fields on `Booking`                                       |
+| `prisma/migrations/20260629000000_add_capture_location/migration.sql` | **Created** — safe additive migration                                               |
+| `lib/validations/booking.ts`                                          | Location constants + fields + `superRefine`; Zod v4 API fixes                       |
+| `app/api/bookings/route.ts`                                           | Persist all 8 location fields                                                       |
+| `app/api/bookings/[id]/route.ts`                                      | Same for PATCH                                                                      |
+| `components/dashboard/new-booking-dialog.tsx`                         | Location section; `standardSchemaResolver`                                          |
+| `components/dashboard/booking-actions.tsx`                            | `BookingForActions` extended; EditDialog location section; `standardSchemaResolver` |
+| `app/(dashboard)/dashboard/bookings/page.tsx`                         | Location fields in query + mapping + table column                                   |
 
 ### Checks run
 
@@ -6203,8 +6335,8 @@ The booking dialog copy pattern requires `"use client"`. Adding a client compone
 
 ### Files changed
 
-| File | Change |
-|---|---|
+| File                                         | Change                                                                        |
+| -------------------------------------------- | ----------------------------------------------------------------------------- |
 | `app/(dashboard)/dashboard/billing/page.tsx` | Added billing support `<p>` with `mailto:` link after payment history section |
 
 ### Checks run
@@ -6225,19 +6357,19 @@ Added an "External links" section below "Getting started" on the dashboard page.
 
 ### Files changed
 
-| File | Change |
-|---|---|
+| File                                 | Change                                                                                                                                                                              |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `app/(dashboard)/dashboard/page.tsx` | Added `ExternalLinksSection` + `ExternalLinkCard` components; new section in page JSX; added `Bot`, `ExternalLink`, `Languages`, `Presentation`, `Sparkles`, `Video` lucide imports |
 
 ### URLs used
 
-| Card | URL |
-|---|---|
-| HeyGen | https://app.heygen.com |
-| Interactive Avatar | https://app.liveavatar.com/home |
+| Card               | URL                                                 |
+| ------------------ | --------------------------------------------------- |
+| HeyGen             | https://app.heygen.com                              |
+| Interactive Avatar | https://app.liveavatar.com/home                     |
 | Hologram (preview) | https://vimeo.com/1202651661/1f14b9b8a7?fl=ip&fe=ec |
-| PPT to Video | https://app.heygen.com/ppt-to-video |
-| Translate | https://app.heygen.com/video-translate |
+| PPT to Video       | https://app.heygen.com/ppt-to-video                 |
+| Translate          | https://app.heygen.com/video-translate              |
 
 ### Implementation detail
 
@@ -6263,10 +6395,10 @@ Refined the 10+ contact-sales notice in both booking dialogs: the sales email is
 
 ### Files changed
 
-| File | Change |
-|---|---|
+| File                                          | Change                                                                                                  |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `components/dashboard/new-booking-dialog.tsx` | Added `Check`, `Copy` imports; `emailCopied` state; `copyEmail()` handler; replaced contact-sales block |
-| `components/dashboard/booking-actions.tsx` | Same changes in `EditDialog` |
+| `components/dashboard/booking-actions.tsx`    | Same changes in `EditDialog`                                                                            |
 
 ### Implementation detail
 
@@ -6299,11 +6431,11 @@ Fixed a timezone bug in the booking lead-time calculation. `minBookingDateISO()`
 
 ### Files changed
 
-| File | Change |
-|---|---|
+| File                                          | Change                                                                                                                 |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `components/dashboard/new-booking-dialog.tsx` | `minBookingDateISO`: replaced `toISOString().split("T")[0]` with `getFullYear()/getMonth()/getDate()` local formatting |
-| `components/dashboard/booking-actions.tsx` | Same fix in `EditDialog` |
-| `lib/validations/booking.ts` | `todayISODate`: same fix |
+| `components/dashboard/booking-actions.tsx`    | Same fix in `EditDialog`                                                                                               |
+| `lib/validations/booking.ts`                  | `todayISODate`: same fix                                                                                               |
 
 ### Root cause
 
@@ -6324,6 +6456,7 @@ npm run build     → clean; routes unchanged
 ### What was done
 
 Updated the booking flow with two product changes:
+
 1. **Lead time reduced from 7 calendar days to 3 business days** — enforced in both the UI date input minimum and the Zod server-side validation.
 2. **"10+ (Contact sales)" option added** — a UI-only sentinel in the capture-count select; selecting it clears the self-serve form fields, hides the submit button, and shows a contact notice + `mailto:sales@youmimic.com` link. The sentinel is never submitted to the API.
 
@@ -6338,11 +6471,13 @@ Updated the booking flow with two product changes:
 ### Implementation
 
 **`lib/validations/booking.ts`**
+
 - Replaced `isAtLeastAWeekAway` with `isAtLeast3BusinessDaysAway`: counts business days (Mon–Fri) from today (exclusive) to the target date (inclusive); requires `businessDays >= 3`.
 - Updated `.refine()` error message to `"Date must be at least 3 business days from today"`.
 - `isWeekday`, `notInPast`, and all other validation unchanged.
 
 **`components/dashboard/new-booking-dialog.tsx`**
+
 - Updated `minBookingDateISO()`: advances one day at a time, skipping Sat/Sun, until 3 business days have been added. Same `toISOString().split("T")[0]` pattern as before.
 - Added `const CONTACT_SALES_SENTINEL = "contact-sales"` (file-level constant).
 - Added `const [contactSales, setContactSales] = useState(false)`.
@@ -6356,16 +6491,17 @@ Updated the booking flow with two product changes:
 - `DialogFooter`: `{!contactSales && <Button type="submit">}` — submit hidden in contact-sales mode.
 
 **`components/dashboard/booking-actions.tsx`** (`EditDialog` only)
+
 - Identical changes to above. `CancelDialog` and `BookingActions` are byte-for-byte unchanged.
 - `contactSales` state is also reset in `handleOpenChange` when the edit dialog closes.
 
 ### Files changed
 
-| File | Change |
-|---|---|
-| `lib/validations/booking.ts` | `isAtLeastAWeekAway` → `isAtLeast3BusinessDaysAway`; error message updated |
-| `components/dashboard/new-booking-dialog.tsx` | `minBookingDateISO` → 3 business days; contactSales state + 10+ option |
-| `components/dashboard/booking-actions.tsx` | Same changes in `EditDialog`; `CancelDialog`/`BookingActions` unchanged |
+| File                                          | Change                                                                     |
+| --------------------------------------------- | -------------------------------------------------------------------------- |
+| `lib/validations/booking.ts`                  | `isAtLeastAWeekAway` → `isAtLeast3BusinessDaysAway`; error message updated |
+| `components/dashboard/new-booking-dialog.tsx` | `minBookingDateISO` → 3 business days; contactSales state + 10+ option     |
+| `components/dashboard/booking-actions.tsx`    | Same changes in `EditDialog`; `CancelDialog`/`BookingActions` unchanged    |
 
 ### Checks run
 
@@ -6423,18 +6559,22 @@ Implemented the first slice of the enterprise invite flow. Business owners now s
 ### Implementation
 
 **`lib/validations/invite.ts`** (new)
+
 - Single field: `email` with `normalizeEmail` transform + regex refine, matching the existing email validation pattern.
 
 **`emails/templates/invite-email.tsx`** (new)
+
 - React Email template matching the brand palette: teal gradient header, `#ECEAE9` body background, teal CTA button.
 - Props: `enterpriseName`, `inviterName`, `acceptUrl`.
 - Accept link points to `{BASE_URL}/invite/{token}` — route not yet built, but token is stored in DB so the link is future-safe.
 
 **`lib/mailer.ts`** (updated)
+
 - Added `sendInviteEmail({ to, inviterName, enterpriseName, acceptUrl, idempotencyKey })`.
 - Uses `idempotencyKey: invite/${invite.id}` to prevent duplicate sends if the handler is retried.
 
 **`app/api/invites/route.ts`** (new)
+
 - `auth()` → 401 if unauthenticated.
 - `prisma.enterprise.findFirst({ where: { ownerUserId } })` → 403 if user owns no enterprise.
 - JSON parse → Zod `inviteSchema.safeParse` → 422 on failure.
@@ -6446,12 +6586,14 @@ Implemented the first slice of the enterprise invite flow. Business owners now s
 - Returns `201` with `{ invite: { id, email, createdAt } }`.
 
 **`components/dashboard/invite-form.tsx`** (new)
+
 - `"use client"` component; react-hook-form + zodResolver.
 - Success state: shows confirmed email + "Invite another member" button (resets form).
 - Error banner with dismiss (X) button, matching contact-form.tsx pattern.
 - `form.setError("email", ...)` for server-side field errors (e.g., duplicate pending invite).
 
 **`app/(dashboard)/dashboard/settings/page.tsx`** (updated)
+
 - Added `export const dynamic = "force-dynamic"`.
 - Added `fetchOwnedEnterprise(userId)` helper.
 - Converted sequential queries to `Promise.all([fetchUser, fetchOwnedEnterprise])`.
@@ -6460,13 +6602,13 @@ Implemented the first slice of the enterprise invite flow. Business owners now s
 
 ### Files changed
 
-| File | Change |
-|---|---|
-| `lib/validations/invite.ts` | **Created** — Zod invite email schema |
-| `emails/templates/invite-email.tsx` | **Created** — React Email invite template |
-| `lib/mailer.ts` | Added `sendInviteEmail` |
-| `app/api/invites/route.ts` | **Created** — POST invite handler |
-| `components/dashboard/invite-form.tsx` | **Created** — client invite form |
+| File                                          | Change                                                                      |
+| --------------------------------------------- | --------------------------------------------------------------------------- |
+| `lib/validations/invite.ts`                   | **Created** — Zod invite email schema                                       |
+| `emails/templates/invite-email.tsx`           | **Created** — React Email invite template                                   |
+| `lib/mailer.ts`                               | Added `sendInviteEmail`                                                     |
+| `app/api/invites/route.ts`                    | **Created** — POST invite handler                                           |
+| `components/dashboard/invite-form.tsx`        | **Created** — client invite form                                            |
 | `app/(dashboard)/dashboard/settings/page.tsx` | Added `force-dynamic`, `fetchOwnedEnterprise`, parallel queries, `TeamCard` |
 
 ### Checks run
@@ -6509,6 +6651,7 @@ Full runtime verification requires a live Neon connection. Code-inspection verif
 ### Recommended next milestone
 
 **Invite acceptance flow** — build `/invite/[token]` page that:
+
 1. Looks up the invite by token; shows 404/expired if not found or `status !== "pending"`.
 2. If the invited email already has a YouMimic account, prompts login and adds them to the `EnterpriseMember` table.
 3. If no account exists, redirects to `/signup` pre-filled with the invited email and a `?invite={token}` query param so the signup can complete membership linkage.
@@ -6556,8 +6699,8 @@ Added differentiated "Getting started" content on the dashboard landing page. A 
 
 ### Files changed
 
-| File | Change |
-|---|---|
+| File                                 | Change                                                                         |
+| ------------------------------------ | ------------------------------------------------------------------------------ |
 | `app/(dashboard)/dashboard/page.tsx` | Added Prisma enterprise query + Individual/Business getting-started card grids |
 
 ### Checks run
@@ -6614,21 +6757,24 @@ Extended the existing signup flow so users choose Individual or Business before 
 ### Implementation
 
 **`lib/validations/auth.ts`**
+
 - Added `ACCOUNT_TYPES = ["INDIVIDUAL", "BUSINESS"] as const` and `AccountType` type export.
 - Added `accountType: z.enum(ACCOUNT_TYPES)` (required, no default — avoids zodResolver input/output type mismatch).
 - Added `businessName: z.string().trim().max(200).optional()`.
 - Exported `RegisterOutput` for downstream type use.
 
 **`lib/auth/register-user.ts`**
+
 - Destructures `accountType` and `businessName` from `parsed.data`.
 - Server-side guard: if `accountType === "BUSINESS" && !businessName` → returns `fieldErrors.businessName` before touching the DB.
 - `$transaction` now branches: INDIVIDUAL path is unchanged; BUSINESS path additionally:
   1. `upsert` the `"owner"` role (idempotent — safe whether role is seeded or not).
   2. `create` an `Enterprise` with `ownerUserId = createdUser.id`.
   3. `create` an `EnterpriseMember` linking the user as owner.
-  All three writes are atomic in the same transaction — no orphan risk on partial failure.
+     All three writes are atomic in the same transaction — no orphan risk on partial failure.
 
 **`app/signup/page.tsx`**
+
 - `signupFormSchema` replaces the old `.refine()` confirmPassword check with a single `.superRefine()` that handles both passwords-match and businessName-required-for-BUSINESS.
 - `KNOWN_FIELD_KEYS` Set replaces the previous manual key comparison for server error mapping — now includes `accountType` and `businessName`.
 - Account type segmented control: two `<button type="button">` elements styled with `cn()` using `bg-primary text-primary-foreground` for the active state, consistent with the existing palette. Switching to Individual clears `businessName` and re-triggers its validation.
@@ -6638,15 +6784,15 @@ Extended the existing signup flow so users choose Individual or Business before 
 
 ### TypeScript note
 
-`zodResolver` types the form `TFieldValues` against the schema's *input* type. A field with `.default()` becomes optional in the input type, causing a mismatch with `z.infer` (which returns the output type). Fixed by making `accountType` a plain required enum — the form's `defaultValues` always supplies it.
+`zodResolver` types the form `TFieldValues` against the schema's _input_ type. A field with `.default()` becomes optional in the input type, causing a mismatch with `z.infer` (which returns the output type). Fixed by making `accountType` a plain required enum — the form's `defaultValues` always supplies it.
 
 ### Files changed
 
-| File | Change |
-|---|---|
-| `lib/validations/auth.ts` | Added `ACCOUNT_TYPES`, `AccountType`, `accountType` field, `businessName` field, `RegisterOutput` export |
-| `lib/auth/register-user.ts` | Rewritten to handle BUSINESS path atomically; role upsert + enterprise + member in same transaction |
-| `app/signup/page.tsx` | Added account type toggle UI, conditional businessName field, updated schema + error mapping |
+| File                        | Change                                                                                                   |
+| --------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `lib/validations/auth.ts`   | Added `ACCOUNT_TYPES`, `AccountType`, `accountType` field, `businessName` field, `RegisterOutput` export |
+| `lib/auth/register-user.ts` | Rewritten to handle BUSINESS path atomically; role upsert + enterprise + member in same transaction      |
+| `app/signup/page.tsx`       | Added account type toggle UI, conditional businessName field, updated schema + error mapping             |
 
 ### Checks run
 
