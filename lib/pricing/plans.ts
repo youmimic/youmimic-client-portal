@@ -35,8 +35,10 @@ export const AVATAR_STORAGE_MONTHLY_CENTS = 9900;
 // into this number. maxAvatars caps how many a buyer can select at
 // checkout for this plan/term.
 export const midMarketByTerm: Record<BillingTermKey, { maxAvatars: number; priceCents: number; priceDisplay: string }> = {
-  MONTHLY_12: { maxAvatars: 10, priceCents: 249_900, priceDisplay: "$2,499 p/m" },
-  MONTHLY_24: { maxAvatars: 5, priceCents: 149_900, priceDisplay: "$1,499 p/m" },
+  // 24 months gets the higher cap (owner correction, 2026-12-15: these were
+  // swapped), the same way Small Business's 24-month term gets more avatars.
+  MONTHLY_12: { maxAvatars: 5, priceCents: 249_900, priceDisplay: "$2,499 p/m" },
+  MONTHLY_24: { maxAvatars: 10, priceCents: 149_900, priceDisplay: "$1,499 p/m" },
 };
 
 export const smallBusinessByTerm: Record<BillingTermKey, { maxAvatars: number; priceCents: number; priceDisplay: string }> = {
