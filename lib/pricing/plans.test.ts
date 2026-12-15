@@ -3,8 +3,8 @@ import { maxAvatarsFor, platformFeeCentsFor, midMarketByTerm, smallBusinessByTer
 
 describe("maxAvatarsFor", () => {
   it("matches the Mid Market allowance per term", () => {
-    expect(maxAvatarsFor("MID_MARKET", "MONTHLY_12")).toBe(10);
-    expect(maxAvatarsFor("MID_MARKET", "MONTHLY_24")).toBe(5);
+    expect(maxAvatarsFor("MID_MARKET", "MONTHLY_12")).toBe(5);
+    expect(maxAvatarsFor("MID_MARKET", "MONTHLY_24")).toBe(10);
   });
 
   it("matches the Small Business allowance per term", () => {

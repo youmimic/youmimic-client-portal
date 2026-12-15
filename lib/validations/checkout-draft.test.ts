@@ -3,7 +3,7 @@ import { createCheckoutDraftSchema } from "@/lib/validations/checkout-draft";
 
 const BASE = {
   planType: "MID_MARKET" as const,
-  billingTerm: "MONTHLY_24" as const, // Mid Market 24mo allows up to 5
+  billingTerm: "MONTHLY_12" as const, // Mid Market 12mo allows up to 5
   email: "buyer@example.com",
   fullName: "Jane Buyer",
   companyName: "Acme Co",
@@ -25,12 +25,12 @@ describe("createCheckoutDraftSchema — avatarCount", () => {
   });
 
   it("re-checks against the chosen term specifically, not just the plan", () => {
-    // Mid Market 12mo allows 10 — the same count of 8 is valid there but
-    // invalid on 24mo (max 5), so this must fail for the 24mo term in BASE.
-    expect(createCheckoutDraftSchema.safeParse({ ...BASE, billingTerm: "MONTHLY_12", avatarCount: 8 }).success).toBe(
+    // Mid Market 24mo allows 10 — the same count of 8 is valid there but
+    // invalid on 12mo (max 5), so this must fail for the 12mo term in BASE.
+    expect(createCheckoutDraftSchema.safeParse({ ...BASE, billingTerm: "MONTHLY_24", avatarCount: 8 }).success).toBe(
       true,
     );
-    expect(createCheckoutDraftSchema.safeParse({ ...BASE, billingTerm: "MONTHLY_24", avatarCount: 8 }).success).toBe(
+    expect(createCheckoutDraftSchema.safeParse({ ...BASE, billingTerm: "MONTHLY_12", avatarCount: 8 }).success).toBe(
       false,
     );
   });
