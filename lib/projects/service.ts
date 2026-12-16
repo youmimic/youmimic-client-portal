@@ -1,4 +1,5 @@
 import { Prisma } from "@/app/generated/prisma/client";
+import { lastUsedVideoSettings } from "@/lib/videos/last-used-settings";
 import { readAdjust } from "@/lib/backgrounds/adjust";
 import type {
   AvatarOverlayPosition,
@@ -367,11 +368,14 @@ async function pickStartingAvatar(tx: Tx, userId: string, requested?: string): P
 export async function createProject(userId: string, input: { title?: string; avatarId?: string }): Promise<{ id: string }> {
   return prisma.$transaction(async (tx) => {
     const start = await pickStartingAvatar(tx, userId, input.avatarId);
+    // Quality and resolution start as this user's last video's.
+    const lastUsed = await lastUsedVideoSettings(userId, tx);
 
     const project = await tx.videoProject.create({
       data: {
         userId,
         title: input.title ?? "",
+        ...(lastUsed ? { engine: lastUsed.engine, resolution: lastUsed.resolution } : {}),
         scenes: { create: [{ orderIndex: 0, avatarId: start?.avatarId ?? null, avatarLookId: start?.lookId ?? null }] },
       },
       select: { id: true },

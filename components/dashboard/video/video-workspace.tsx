@@ -195,6 +195,7 @@ export function VideoWorkspace({
   looks,
   otherAvatars = [],
   initial,
+  defaults,
   resetFrom,
   canViewCost,
   userId,
@@ -213,6 +214,10 @@ export function VideoWorkspace({
   // admin "Test avatar" action, which only has a script to seed) can pass
   // just the fields it actually has.
   initial?: Partial<WorkspaceInitialValues>;
+  // The quality and resolution of this user's most recent video
+  // (lib/videos/last-used-settings.ts), used when nothing more specific
+  // (a duplicated video or a restored draft) sets them.
+  defaults?: { engine: HeyGenEngine; resolution: string | null };
   // Shown when the form was prefilled from an earlier video.
   resetFrom?: string;
   canViewCost: boolean;
@@ -235,12 +240,19 @@ export function VideoWorkspace({
   const [lookId, setLookId] = useState<string | null>(initial?.lookId ?? firstReadyLookId);
   // Defaults to Avatar III (the lower-cost option) rather than the provider's
   // own default of Avatar IV, matching lib/validations/video.ts.
-  const [engine, setEngine] = useState<HeyGenEngine>(initial?.engine ?? "avatar_iii");
+  const startEngine: HeyGenEngine = defaults?.engine ?? "avatar_iii";
+  const startResolution = defaults?.resolution ?? null;
+  const [engine, setEngine] = useState<HeyGenEngine>(initial?.engine ?? startEngine);
   const [aspectRatio, setAspectRatio] = useState<string>(initial?.aspectRatio ?? "16:9");
-  const [resolution, setResolution] = useState<string | null>(initial?.resolution ?? null);
+  const [resolution, setResolution] = useState<string | null>(
+    initial?.engine ? (initial.resolution ?? null) : (initial?.resolution ?? startResolution),
+  );
   const [voice, setVoice] = useState<SelectedVoice>(initial?.voice ?? null);
+  // Open when the starting quality or resolution isn't the plain default,
+  // so a remembered higher-cost choice is visible rather than hidden.
   const [advancedOpen, setAdvancedOpen] = useState(
-    Boolean(initial && (initial.resolution || initial.engine !== "avatar_iii")),
+    Boolean(initial && (initial.resolution || (initial.engine && initial.engine !== "avatar_iii"))) ||
+      (!initial?.engine && (startEngine !== "avatar_iii" || !!startResolution)),
   );
 
   const [submitting, setSubmitting] = useState(false);
@@ -283,7 +295,7 @@ export function VideoWorkspace({
     setTitle(d.title ?? "");
     setScript(d.script);
     if (d.lookId && looks.some((l) => l.id === d.lookId && l.status === "ready")) setLookId(d.lookId);
-    setEngine(d.engine ?? "avatar_iii");
+    setEngine(d.engine ?? startEngine);
     setAspectRatio(d.aspectRatio ?? "16:9");
     setResolution(d.resolution ?? null);
     setVoice(d.voice ?? null);
@@ -316,13 +328,14 @@ export function VideoWorkspace({
         setTitle("");
         setScript("");
         setVoice(null);
-        setResolution(null);
+        setEngine(startEngine);
+        setResolution(startResolution);
         setTouched(false);
         setSubmitError(null);
       }
       setDiscardTarget(null);
     },
-    [avatarId],
+    [avatarId, startEngine, startResolution],
   );
 
   const estimate = useMemo(
