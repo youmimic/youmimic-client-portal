@@ -14,6 +14,7 @@ import { avatarAccessWhere } from "@/lib/avatar-access";
 import { backgroundsEnabledFor } from "@/lib/backgrounds/access";
 import { lookRecordForHeyGenLook } from "@/lib/backgrounds/media";
 import { pixabayConfigured } from "@/lib/backgrounds/pixabay";
+import { lastUsedVideoSettings } from "@/lib/videos/last-used-settings";
 
 export const metadata = {
   title: "Create video | YouMimic Portal",
@@ -91,6 +92,12 @@ export default async function AvatarStudioPage({
     avatar.looks.length > 0
       ? avatar.looks.some((l) => l.status === "ready")
       : avatar.status === "ready" && !!avatar.heygenAvatarId;
+
+  // Quality and resolution start as this user's last video's (any avatar).
+  const lastUsed = await lastUsedVideoSettings(session.user.id);
+  const defaults = lastUsed
+    ? { engine: ENGINE_FROM_PRISMA[lastUsed.engine], resolution: lastUsed.resolution }
+    : undefined;
 
   // Duplicate: prefill from one of this user's own videos on this avatar.
   // Or, from the admin "Test avatar" action: prefill just the script.
@@ -177,6 +184,7 @@ export default async function AvatarStudioPage({
           }))}
           otherAvatars={otherAvatars}
           initial={initial}
+          defaults={defaults}
           resetFrom={initial ? from : undefined}
           canViewCost={!!session.user.adminRole && !session.user.clientModeEnabled}
           userId={session.user.id}
