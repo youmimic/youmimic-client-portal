@@ -35,6 +35,24 @@ export const ASPECT_RATIO_LABEL: Record<string, string> = {
   "4:5": "Portrait 4:5",
 };
 
+// Where each format works best, shown under the format choices so clients
+// can pick without knowing the ratios (owner's request, 2026-12-16).
+export const ASPECT_RATIO_BEST_FOR: Record<string, string> = {
+  "16:9": "Websites, YouTube, presentations and LinkedIn",
+  "9:16": "Reels, TikTok, YouTube Shorts and Stories",
+  "1:1": "Social feeds and LinkedIn or Facebook posts",
+  "4:5": "Instagram and Facebook feed posts",
+};
+
+// The same for resolution; "default" is no resolution chosen (the provider's
+// usual size for the chosen quality).
+export const RESOLUTION_HINT: Record<string, string> = {
+  default: "The usual size for the chosen quality",
+  "720p": "Smaller files, quick to upload and share",
+  "1080p": "Full HD, sharp on phones, laptops and TVs",
+  "4k": "For large screens. Standard quality only",
+};
+
 export function isInProgress(status: VideoStatus): boolean {
   return status === "PENDING" || status === "PROCESSING";
 }

@@ -7,7 +7,7 @@ import sharp from "sharp";
 import { put } from "@vercel/blob";
 import { Prisma } from "@/app/generated/prisma/client";
 import prisma from "@/lib/prisma";
-import { adjustKey, blurSigma, colourMatrix, ffmpegVideoFilter, isDefaultAdjust, type BackgroundAdjust } from "@/lib/backgrounds/adjust";
+import { adjustKey, blurSigma, colourMatrix, ffmpegVideoFilter, isDefaultAdjust, zoomCrop, type BackgroundAdjust } from "@/lib/backgrounds/adjust";
 import { BackgroundMediaError } from "@/lib/backgrounds/media";
 
 // Server half of the photo and video adjustments (see lib/backgrounds/adjust.ts for the
@@ -18,7 +18,8 @@ import { BackgroundMediaError } from "@/lib/backgrounds/media";
 const MAX_EDGE = 1920;
 const MAX_INPUT_PIXELS = 40_000_000;
 
-// Pure: no I/O. Bounds the size, blurs, then applies the one colour matrix.
+// Pure: no I/O. Bounds the size, zooms (crop, then back to the same size),
+// blurs, then applies the one colour matrix.
 export async function applyBackgroundAdjust(input: Buffer, adjust: BackgroundAdjust): Promise<Buffer> {
   const base = sharp(input, { limitInputPixels: MAX_INPUT_PIXELS })
     .rotate()
@@ -27,6 +28,8 @@ export async function applyBackgroundAdjust(input: Buffer, adjust: BackgroundAdj
   const { data, info } = await base.raw().toBuffer({ resolveWithObject: true });
 
   let img = sharp(data, { raw: { width: info.width, height: info.height, channels: info.channels } });
+  const crop = zoomCrop(adjust, info.width, info.height);
+  if (crop) img = img.extract(crop).resize(info.width, info.height, { fit: "fill", kernel: "lanczos3" });
   const sigma = blurSigma(adjust, info.width);
   // sharp's minimum sigma is 0.3; anything smaller is invisible anyway.
   if (sigma >= 0.3) img = img.blur(sigma);
