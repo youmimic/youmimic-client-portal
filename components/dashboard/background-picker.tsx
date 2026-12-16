@@ -1,11 +1,21 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { upload } from "@vercel/blob/client";
 import { ImageUp, Loader2, TriangleAlert, Video as VideoIcon, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { BackgroundMediaRef } from "@/lib/projects/rules";
-import { DEFAULT_ADJUST, isDefaultAdjust, svgColourMatrixValues, type BackgroundAdjust } from "@/lib/backgrounds/adjust";
+import {
+  BACKGROUND_PRESETS,
+  DEFAULT_ADJUST,
+  matchingPreset,
+  focusOf,
+  isDefaultAdjust,
+  normalizeAdjust,
+  svgColourMatrixValues,
+  zoomOf,
+  type BackgroundAdjust,
+} from "@/lib/backgrounds/adjust";
 import { StockBackgroundBrowser } from "@/components/dashboard/stock-background-browser";
 import { cn } from "@/lib/utils";
 
@@ -56,7 +66,8 @@ export function BackgroundPicker({
   // When several scenes are ticked, the change goes to all of them.
   appliesToCount?: number;
   onChange: (media: BackgroundMediaRef | null) => void;
-  // Photo adjustments (darken, warmth, colour, blur). Without onAdjustChange
+  // Photo and video adjustments (zoom and position, darken, warmth, colour,
+  // blur). Without onAdjustChange
   // no adjustment controls are shown.
   adjust?: BackgroundAdjust | null;
   onAdjustChange?: (adjust: BackgroundAdjust | null) => void;
@@ -77,6 +88,9 @@ export function BackgroundPicker({
   const filterId = useId().replace(/:/g, "");
   const previewRef = useRef<HTMLDivElement>(null);
   const [previewWidth, setPreviewWidth] = useState(0);
+  const [previewHeight, setPreviewHeight] = useState(0);
+  // The chosen photo's or video's own size, once loaded.
+  const [natural, setNatural] = useState<{ url: string; w: number; h: number } | null>(null);
   const uploading = progress !== null;
   const current = adjust ?? DEFAULT_ADJUST;
   const showAdjust = !!onAdjustChange && !!value;
@@ -86,12 +100,37 @@ export function BackgroundPicker({
       ? { filter: `url(#${filterId}) blur(${((current.blur / 1000) * previewWidth).toFixed(2)}px)` }
       : undefined;
 
+  // Zoom, the same crop the server makes (lib/backgrounds/adjust.ts
+  // zoomCrop): scaling the cover-fitted media by the zoom around the focus
+  // point of the media itself (not of the box, which crops it) shows exactly
+  // the part the server keeps. The colour and blur sit on a wrapper outside
+  // the scaled media, so the blur isn't magnified (the server blurs after
+  // zooming).
+  const zoom = zoomOf(current) / 100;
+  let zoomStyle: CSSProperties | undefined;
+  if (showAdjust && zoom > 1) {
+    const f = focusOf(current);
+    let origin = `${f.x}% ${f.y}%`;
+    if (natural && natural.url === value?.url && previewWidth > 0 && previewHeight > 0) {
+      const cover = Math.max(previewWidth / natural.w, previewHeight / natural.h);
+      const shownW = natural.w * cover;
+      const shownH = natural.h * cover;
+      const ox = (f.x / 100) * shownW - (shownW - previewWidth) / 2;
+      const oy = (f.y / 100) * shownH - (shownH - previewHeight) / 2;
+      origin = `${ox.toFixed(2)}px ${oy.toFixed(2)}px`;
+    }
+    zoomStyle = { transform: `scale(${zoom})`, transformOrigin: origin };
+  }
+
   // The preview blur is scaled to the preview width, the same rule the
   // server uses at full size (lib/backgrounds/adjust.ts blurSigma).
   useEffect(() => {
     const el = previewRef.current;
     if (!el) return;
-    const ro = new ResizeObserver(([entry]) => setPreviewWidth(entry.contentRect.width));
+    const ro = new ResizeObserver(([entry]) => {
+      setPreviewWidth(entry.contentRect.width);
+      setPreviewHeight(entry.contentRect.height);
+    });
     ro.observe(el);
     return () => ro.disconnect();
   }, [value]);
@@ -175,28 +214,36 @@ export function BackgroundPicker({
             original background the picker stays a compact row. */}
         {value && (
           <div ref={previewRef} className="relative aspect-video w-full overflow-hidden bg-muted/60">
-            {value.kind === "VIDEO" ? (
-              <video
-                key={value.url}
-                src={value.url}
-                className="h-full w-full object-cover"
-                muted
-                loop
-                playsInline
-                autoPlay={!reduceMotion}
-                controls={reduceMotion}
-                aria-label="Background video preview"
-                style={previewFilter}
-              />
-            ) : (
-              // eslint-disable-next-line @next/next/no-img-element -- Vercel Blob URL, same as slide previews
-              <img
-                src={value.url}
-                alt="Background photo preview"
-                className="h-full w-full object-cover"
-                style={previewFilter}
-              />
-            )}
+            <div className="absolute inset-0 overflow-hidden" style={previewFilter}>
+              {value.kind === "VIDEO" ? (
+                <video
+                  key={value.url}
+                  src={value.url}
+                  className="h-full w-full object-cover"
+                  muted
+                  loop
+                  playsInline
+                  autoPlay={!reduceMotion}
+                  controls={reduceMotion}
+                  aria-label="Background video preview"
+                  style={zoomStyle}
+                  onLoadedMetadata={(e) =>
+                    setNatural({ url: value.url, w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight })
+                  }
+                />
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element -- Vercel Blob URL, same as slide previews
+                <img
+                  src={value.url}
+                  alt="Background photo preview"
+                  className="h-full w-full object-cover"
+                  style={zoomStyle}
+                  onLoad={(e) =>
+                    setNatural({ url: value.url, w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })
+                  }
+                />
+              )}
+            </div>
             {cutoutUrl && (
               // eslint-disable-next-line @next/next/no-img-element -- Vercel Blob URL
               <img
@@ -279,7 +326,11 @@ export function BackgroundPicker({
           )}
 
           {showAdjust && supported && (
-            <AdjustControls value={current} disabled={disabled || uploading} onChange={(next) => onAdjustChange?.(isDefaultAdjust(next) ? null : next)} />
+            <AdjustControls
+              value={current}
+              disabled={disabled || uploading}
+              onChange={(next) => onAdjustChange?.(isDefaultAdjust(next) ? null : normalizeAdjust(next))}
+            />
           )}
           {showAdjust && supported && value?.kind === "VIDEO" && !isDefaultAdjust(current) && (
             <p className="text-xs text-muted-foreground">
@@ -317,16 +368,27 @@ export function BackgroundPicker({
   );
 }
 
-const SLIDERS: { key: keyof BackgroundAdjust; label: string; min: number; max: number; step: number; format: (v: number) => string }[] = [
+type SliderKey = keyof BackgroundAdjust;
+type Slider = { key: SliderKey; label: string; min: number; max: number; step: number; format: (v: number) => string };
+
+const ZOOM_SLIDER: Slider = { key: "zoom", label: "Zoom", min: 100, max: 200, step: 5, format: (v) => (v === 100 ? "Off" : `${v}%`) };
+
+// Which part stays in view while zoomed (0 = left or top, 100 = right or bottom).
+const POSITION_SLIDERS: Slider[] = [
+  { key: "focusX", label: "Left / right", min: 0, max: 100, step: 1, format: (v) => (v === 50 ? "Centre" : v < 50 ? `Left ${50 - v}` : `Right ${v - 50}`) },
+  { key: "focusY", label: "Up / down", min: 0, max: 100, step: 1, format: (v) => (v === 50 ? "Centre" : v < 50 ? `Up ${50 - v}` : `Down ${v - 50}`) },
+];
+
+const SLIDERS: Slider[] = [
   { key: "darken", label: "Darken", min: 0, max: 70, step: 1, format: (v) => `${v}%` },
   { key: "warmth", label: "Warmth", min: -100, max: 100, step: 1, format: (v) => (v === 0 ? "Neutral" : v > 0 ? `Warmer ${v}` : `Cooler ${-v}`) },
   { key: "saturation", label: "Colour", min: 0, max: 150, step: 1, format: (v) => `${v}%` },
   { key: "blur", label: "Blur", min: 0, max: 10, step: 0.5, format: (v) => (v === 0 ? "Off" : String(v)) },
 ];
 
-// Sliders for the photo adjustments. Changes show live in the preview; the
-// adjusted copy is made when the video is generated, and the original photo
-// is never changed.
+// Sliders for the background adjustments. Changes show live in the preview;
+// the adjusted copy is made when the video is generated, and the original is
+// never changed.
 function AdjustControls({
   value,
   disabled,
@@ -337,10 +399,39 @@ function AdjustControls({
   onChange: (next: BackgroundAdjust) => void;
 }) {
   const baseId = useId();
+  // Zoom and focus are optional in the stored value; the sliders show the defaults.
+  const f = focusOf(value);
+  const full: Required<BackgroundAdjust> = { ...value, zoom: zoomOf(value), focusX: f.x, focusY: f.y };
+  const sliders = [ZOOM_SLIDER, ...(full.zoom > 100 ? POSITION_SLIDERS : []), ...SLIDERS];
+  const active = matchingPreset(full);
   return (
     <fieldset className="space-y-2.5 rounded-md border p-3">
       <legend className="px-1 text-xs font-medium">Adjust the background</legend>
-      {SLIDERS.map((s) => (
+      {/* Presets set the colour and blur in one click (zoom and position are
+          kept); the sliders below fine-tune from there. */}
+      <div className="space-y-1.5">
+        <p className="text-xs text-muted-foreground">
+          Start from a look{active ? "" : " (yours is customised)"}
+        </p>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Background looks">
+          {BACKGROUND_PRESETS.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              disabled={disabled}
+              aria-pressed={active === p.id}
+              onClick={() => onChange({ ...full, ...p.values })}
+              className={cn(
+                "rounded-full border px-3 py-1 text-xs font-medium transition-colors disabled:opacity-50",
+                active === p.id ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted",
+              )}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {sliders.map((s) => (
         <div key={s.key} className="grid grid-cols-[4.5rem_minmax(0,1fr)_5.5rem] items-center gap-2">
           <label htmlFor={`${baseId}-${s.key}`} className="text-xs">
             {s.label}
@@ -351,17 +442,21 @@ function AdjustControls({
             min={s.min}
             max={s.max}
             step={s.step}
-            value={value[s.key]}
+            value={full[s.key]}
             disabled={disabled}
-            aria-valuetext={s.format(value[s.key])}
-            onChange={(e) => onChange({ ...value, [s.key]: Number(e.target.value) })}
+            aria-valuetext={s.format(full[s.key])}
+            onChange={(e) => onChange({ ...full, [s.key]: Number(e.target.value) })}
             className="w-full accent-primary"
           />
-          <span className="text-right text-xs tabular-nums text-muted-foreground">{s.format(value[s.key])}</span>
+          <span className="text-right text-xs tabular-nums text-muted-foreground">{s.format(full[s.key])}</span>
         </div>
       ))}
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-        <p className="text-xs text-muted-foreground">A little darken and blur often helps the avatar stand out.</p>
+        <p className="text-xs text-muted-foreground">
+          {full.zoom > 100
+            ? "Zoomed in, the sliders above choose which part of the background stays in view."
+            : "A little darken and blur often helps the avatar stand out."}
+        </p>
         <Button type="button" variant="ghost" size="sm" disabled={disabled || isDefaultAdjust(value)} onClick={() => onChange(DEFAULT_ADJUST)}>
           Reset
         </Button>

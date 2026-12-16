@@ -27,7 +27,9 @@ import type { BackgroundAdjust } from "@/lib/backgrounds/adjust";
 import type { HeyGenEngine } from "@/lib/heygen";
 import { VIDEO_ASPECT_RATIOS, VIDEO_RESOLUTIONS, resolutionAllowed } from "@/lib/validations/video";
 import {
+  ASPECT_RATIO_BEST_FOR,
   ASPECT_RATIO_LABEL,
+  RESOLUTION_HINT,
   avatarVoiceShortcuts,
   ENGINE_LABEL,
   estimateGeneration,
@@ -139,7 +141,8 @@ function Segmented<T extends string>({
 }: {
   label: string;
   value: T | null;
-  options: { value: T; label: string; hint?: string; icon?: React.ReactNode }[];
+  // hint: a short second line (e.g. the ratio); detail: what it's good for.
+  options: { value: T; label: string; hint?: string; detail?: string; icon?: React.ReactNode }[];
   onChange: (v: T) => void;
   columns?: 2 | 3 | 4;
 }) {
@@ -169,6 +172,7 @@ function Segmented<T extends string>({
               {opt.icon}
               <span className="text-xs font-medium">{opt.label}</span>
               {opt.hint && <span className="text-[11px] text-muted-foreground">{opt.hint}</span>}
+              {opt.detail && <span className="text-[11px] leading-snug text-muted-foreground">{opt.detail}</span>}
             </button>
           );
         })}
@@ -595,6 +599,7 @@ export function VideoWorkspace({
                 value: r,
                 label: ASPECT_RATIO_LABEL[r].split(" ")[0],
                 hint: r,
+                detail: ASPECT_RATIO_BEST_FOR[r],
                 icon: <RatioShape ratio={r} />,
               }))}
             />
@@ -618,11 +623,11 @@ export function VideoWorkspace({
                     value={resolution ?? "default"}
                     onChange={(v) => setResolution(v === "default" ? null : v)}
                     options={[
-                      { value: "default", label: "Default" },
+                      { value: "default", label: "Default", detail: RESOLUTION_HINT.default },
                       ...VIDEO_RESOLUTIONS.filter((r) => resolutionAllowed(engine, r)).map((r) => ({
                         value: r,
                         label: r === "4k" ? "4K" : r,
-                        hint: r === "4k" ? "Standard quality only" : undefined,
+                        detail: RESOLUTION_HINT[r],
                       })),
                     ]}
                   />
