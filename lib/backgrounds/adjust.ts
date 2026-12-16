@@ -170,7 +170,10 @@ export function ffmpegVideoFilter(a: BackgroundAdjust, width: number, height: nu
     const even = (n: number) => Math.max(2, Math.floor(n / 2) * 2);
     steps.push(`crop=${even(crop.width)}:${even(crop.height)}:${Math.floor(crop.left / 2) * 2}:${Math.floor(crop.top / 2) * 2}`);
   }
-  steps.push(`scale=${w}:${h}:flags=bicubic`);
+  // setsar=1: square pixels. After a zoom crop, rounding to even sizes
+  // makes the crop's shape very slightly off the output's, and without
+  // this ffmpeg marks the copy with non-square pixels to make up for it.
+  steps.push(`scale=${w}:${h}:flags=bicubic`, "setsar=1");
   const sigma = blurSigma(a, w);
   if (sigma >= 0.3) steps.push(`gblur=sigma=${sigma.toFixed(2)}`);
   const m = colourMatrix(a);

@@ -703,6 +703,7 @@ export function SceneEditor({
                 onAdjustChange={onBackgroundAdjustChange}
                 cutoutUrl={effectiveLook(avatars, resolved.avatarId, resolved.avatarLookId)?.cutoutUrl ?? null}
                 stockBackgrounds={stockBackgrounds}
+                aspectRatio={aspectRatio}
               />
 
               {firstBlank && (
