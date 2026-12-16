@@ -1,6 +1,10 @@
 # HANDOFF.md
 
-## Session: Signups closed on the Canadian site — 2026-12-14 (latest)
+## Session: Remember video quality and resolution — 2026-12-16 (latest)
+
+Both sites, no migration. Owner: a client who generates a video with a different quality (engine) or resolution should get those as their future defaults. New `lib/videos/last-used-settings.ts`: `lastUsedVideoSettings(userId)` reads the engine and resolution of the user's newest GeneratedVideo (any avatar, Studio or project), dropping a resolution the engine can no longer render; null for someone with no videos (app defaults: Standard, provider resolution). Avatar Studio passes it as the workspace's new `defaults` prop: used when nothing more specific sets them (a duplicated video or a restored draft keep their own), the Advanced section opens when the starting choice isn't plain Standard/Default so a higher-cost choice is visible, and discarding the current draft resets to these defaults (it used to reset resolution only). `createProject` starts new projects with the same engine and resolution (duplicated projects keep their own). Tests: `lib/videos/last-used-settings.test.ts` (4). Not tried signed in.
+
+## Session: Signups closed on the Canadian site — 2026-12-14
 
 No migration. Owner: youmimic.ca is not taking new signups yet; youmimic.com.au is unchanged. New `lib/signups.ts`: `NEXT_PUBLIC_SIGNUPS_CLOSED=true` (set only on the Canadian Vercel project and in `.env.canada`; unset = open) closes self-serve account creation. When closed, /signup and the logged-out /checkout show `SignupsClosedCard` (contact page, sales email, log in); header, mobile nav, final CTA, error page and homepage CTAs go to /contact (`getStartedLink()`); pricing Get Started buttons go to /contact; the login page hides "Sign up"; `POST /api/register`, `POST /api/checkout-draft` and `POST /api/stripe/guest-checkout-session` return 403 before doing anything. Still allowed: login, team invites, admin-created accounts, logged-in users buying from the dashboard. Build-time variable, so changing it needs a redeploy. To open signups: remove the variable in Vercel and redeploy. Tests: `lib/signups.test.ts` (5). Checked on the local Canadian server.
 
