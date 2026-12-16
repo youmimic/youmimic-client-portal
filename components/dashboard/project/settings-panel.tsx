@@ -12,7 +12,7 @@ import { VoicePicker, type SelectedVoice } from "@/components/dashboard/video/vo
 import type { HeyGenEngine } from "@/lib/heygen";
 import { VIDEO_ASPECT_RATIOS, VIDEO_RESOLUTIONS, resolutionAllowed } from "@/lib/validations/video";
 import type { AvatarOption, ProjectDefaults } from "@/lib/projects/rules";
-import { ASPECT_RATIO_LABEL, avatarVoiceShortcuts } from "@/lib/video-display";
+import { ASPECT_RATIO_BEST_FOR, ASPECT_RATIO_LABEL, RESOLUTION_HINT, avatarVoiceShortcuts } from "@/lib/video-display";
 import type { OverlayPosition, OverlaySize } from "@/lib/projects/overlay/composition";
 import { ProjectAvatarOverlaySettings } from "@/components/dashboard/project/avatar-overlay";
 import { cn } from "@/lib/utils";
@@ -209,7 +209,8 @@ export function VideoSettingsPanel({
                 onClick={() => onProjectChange({ aspectRatio: r })}
                 className={optionClass(aspectRatio === r)}
               >
-                {ASPECT_RATIO_LABEL[r]}
+                <span className="block">{ASPECT_RATIO_LABEL[r]}</span>
+                <span className="mt-0.5 block text-[11px] font-normal leading-snug text-muted-foreground">{ASPECT_RATIO_BEST_FOR[r]}</span>
               </button>
             ))}
           </div>
@@ -393,7 +394,10 @@ export function VideoSettingsPanel({
                         onClick={() => onProjectChange({ resolution: r })}
                         className={optionClass(resolution === r)}
                       >
-                        {r === "4k" ? "4K" : (r ?? "Default")}
+                        <span className="block">{r === "4k" ? "4K" : (r ?? "Default")}</span>
+                        <span className="mt-0.5 block text-[11px] font-normal leading-snug text-muted-foreground">
+                          {RESOLUTION_HINT[r ?? "default"]}
+                        </span>
                       </button>
                     ))}
                 </div>
