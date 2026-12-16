@@ -40,7 +40,7 @@ async function frameInfo(video: Buffer) {
 describe("ffmpegVideoFilter", () => {
   it("bounds the long edge to 1920 with even sizes, then blur and the colour matrix", () => {
     const f = ffmpegVideoFilter({ darken: 50, warmth: 0, saturation: 100, blur: 2 }, 3840, 2160);
-    expect(f).toMatch(/^scale=1920:1080:flags=bicubic,gblur=sigma=3\.84,format=gbrp,colorchannelmixer=rr=0\.50000:.*bb=0\.50000,format=yuv420p$/);
+    expect(f).toMatch(/^scale=1920:1080:flags=bicubic,setsar=1,gblur=sigma=3\.84,format=gbrp,colorchannelmixer=rr=0\.50000:.*bb=0\.50000,format=yuv420p$/);
     expect(ffmpegVideoFilter(DEFAULT_ADJUST, 1081, 1921)).toMatch(/^scale=1080:1920:/);
     expect(ffmpegVideoFilter(DEFAULT_ADJUST, 640, 360)).not.toContain("gblur");
   });

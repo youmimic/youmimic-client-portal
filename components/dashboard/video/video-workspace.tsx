@@ -586,6 +586,7 @@ export function VideoWorkspace({
                 onAdjustChange={setBackgroundAdjust}
                 cutoutUrl={activeLook?.cutoutUrl ?? null}
                 stockBackgrounds={stockBackgrounds}
+                aspectRatio={aspectRatio}
               />
             )}
 

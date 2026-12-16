@@ -146,3 +146,9 @@ describe("zoomed video (real ffmpeg)", () => {
     near((await pixelAt(out, 0.95, 0.5)).rgb, [40, 40, 220], 30);
   }, 60_000);
 });
+
+describe("zoomed video pixels", () => {
+  it("are square (no stretched aspect after the crop)", () => {
+    expect(ffmpegVideoFilter({ ...DEFAULT_ADJUST, zoom: 140, focusX: 76, focusY: 50 }, 1920, 1080)).toContain("scale=1920:1080:flags=bicubic,setsar=1");
+  });
+});

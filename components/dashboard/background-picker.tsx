@@ -56,6 +56,7 @@ export function BackgroundPicker({
   onAdjustChange,
   cutoutUrl,
   stockBackgrounds,
+  aspectRatio,
 }: {
   userId: string;
   value: BackgroundMediaRef | null;
@@ -77,6 +78,8 @@ export function BackgroundPicker({
   cutoutUrl?: string | null;
   // Offer the free stock library (Pixabay), when it's configured.
   stockBackgrounds?: boolean;
+  // The video's format (e.g. "9:16"), for the framing warning below.
+  aspectRatio?: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -91,6 +94,9 @@ export function BackgroundPicker({
   const [previewHeight, setPreviewHeight] = useState(0);
   // The chosen photo's or video's own size, once loaded.
   const [natural, setNatural] = useState<{ url: string; w: number; h: number } | null>(null);
+  // The look's cut-out shape, once loaded: a landscape look won't reach the
+  // bottom of a vertical or square frame.
+  const [cutoutShape, setCutoutShape] = useState<{ url: string; landscape: boolean } | null>(null);
   const uploading = progress !== null;
   const current = adjust ?? DEFAULT_ADJUST;
   const showAdjust = !!onAdjustChange && !!value;
@@ -121,6 +127,18 @@ export function BackgroundPicker({
     }
     zoomStyle = { transform: `scale(${zoom})`, transformOrigin: origin };
   }
+
+  // With a background, HeyGen fits a landscape-filmed look into a vertical
+  // or square video at the frame's width, so the avatar's shot ends partway
+  // down the frame and the background shows underneath (seen on real renders,
+  // 2026-12-16, Standard and Pro). HeyGen has no avatar size setting for these
+  // jobs, so the best we can do is say so. Known landscape from the cut-out;
+  // without one (not made yet) the wording is less certain.
+  const framingWarning: "landscape" | "maybe" | null = (() => {
+    if (!value || !supported || !aspectRatio || aspectRatio === "16:9") return null;
+    if (cutoutUrl && cutoutShape?.url === cutoutUrl) return cutoutShape.landscape ? "landscape" : null;
+    return cutoutUrl ? null : "maybe";
+  })();
 
   // The preview blur is scaled to the preview width, the same rule the
   // server uses at full size (lib/backgrounds/adjust.ts blurSigma).
@@ -250,6 +268,9 @@ export function BackgroundPicker({
                 src={cutoutUrl}
                 alt="The avatar in front of this background"
                 className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+                onLoad={(e) =>
+                  setCutoutShape({ url: cutoutUrl, landscape: e.currentTarget.naturalWidth > e.currentTarget.naturalHeight })
+                }
               />
             )}
             {uploading && (
@@ -294,6 +315,16 @@ export function BackgroundPicker({
               <p>This look can&apos;t be shown on a custom background. Use the original background, or choose a different look.</p>
             </div>
           ) : null}
+          {framingWarning && (
+            <div role="note" className="flex gap-2 rounded-md bg-amber-50 p-2.5 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+              <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <p>
+                {framingWarning === "landscape"
+                  ? "This look was filmed in landscape. In a vertical or square video with a background, the avatar won't reach the bottom of the frame and the background shows underneath. Landscape 16:9 gives the best result. You can still get a vertical or square version afterwards: make the video in Landscape 16:9, then use Crop and download on the finished video."
+                  : "Most looks are filmed in landscape. In a vertical or square video with a background, the avatar may not reach the bottom of the frame. Landscape 16:9 gives the best result. You can still get a vertical or square version afterwards: make the video in Landscape 16:9, then use Crop and download on the finished video."}
+              </p>
+            </div>
+          )}
 
           <div className="flex flex-wrap gap-2">
             {supported && (
