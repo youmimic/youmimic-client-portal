@@ -60,10 +60,10 @@ export async function POST(
   }
 
   // Incrementing sessionVersion makes the target's current JWT stale.
-  // auth.ts re-checks sessionVersion on every token re-issuance (explicit
-  // session.update() OR the natural 24 h Auth.js refresh cycle). When the
+  // auth.ts re-reads sessionVersion at most once per ACCOUNT_RECHECK_MS
+  // (lib/auth/account-recheck.ts, 60 s) while the user is active. When the
   // mismatch is detected the jwt callback returns null, clearing the cookie
-  // and forcing re-login. No per-request DB reads in middleware.
+  // and forcing re-login.
   const updated = await prisma.user.update({
     where: { id: targetId },
     data: { sessionVersion: { increment: 1 } },

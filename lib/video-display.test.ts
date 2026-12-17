@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { estimateGeneration, formatDuration, isInProgress, videoTitle, wordCount } from "@/lib/video-display";
+import { avatarVoiceShortcuts, estimateGeneration, splitVoiceName, formatDuration, isInProgress, videoTitle, wordCount } from "@/lib/video-display";
 import { generateVideoSchema } from "@/lib/validations/video";
 
 describe("estimateGeneration", () => {
@@ -77,5 +77,56 @@ describe("generateVideoSchema", () => {
     expect(
       generateVideoSchema.safeParse({ script: "Hi", resolution: "4k", engine: "avatar_v" }).success,
     ).toBe(false);
+  });
+});
+
+describe("avatarVoiceShortcuts", () => {
+  const look = (name: string, defaultVoiceId: string | null) => ({ name, defaultVoiceId });
+
+  it("lists own avatars before shared ones and marks which are shared", () => {
+    const result = avatarVoiceShortcuts([
+      { id: "s1", name: "Jodie", isPublic: true, looks: [look("Studio", "v-jodie")] },
+      { id: "o1", name: "Neil McGregor", looks: [look("Office", "v-neil")] },
+    ]);
+    expect(result).toEqual([
+      { voiceId: "v-neil", label: "Neil McGregor", voiceName: "Neil McGregor's voice", shared: false },
+      { voiceId: "v-jodie", label: "Jodie", voiceName: "Jodie's voice", shared: true },
+    ]);
+  });
+
+  it("names the look only when an avatar has more than one voice", () => {
+    const result = avatarVoiceShortcuts([
+      { id: "o1", name: "Chris", looks: [look("Casual", "v-1"), look("Formal", "v-2"), look("Formal 2", "v-2")] },
+    ]);
+    expect(result.map((r) => r.label)).toEqual(["Chris (Casual)", "Chris (Formal)"]);
+    expect(result[0].voiceName).toBe("Chris's voice (Casual)");
+  });
+
+  it("doesn't repeat a voice already offered, keeping the own avatar", () => {
+    const result = avatarVoiceShortcuts([
+      { id: "s1", name: "Library Neil", isPublic: true, looks: [look("A", "v-same")] },
+      { id: "o1", name: "Neil", looks: [look("B", "v-same")] },
+    ]);
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({ label: "Neil", shared: false });
+  });
+
+  it("skips looks without a voice", () => {
+    expect(avatarVoiceShortcuts([{ id: "o1", name: "Photo", looks: [look("A", null)] }])).toEqual([]);
+  });
+});
+
+describe("splitVoiceName", () => {
+  it("splits a catalogue name into name and description", () => {
+    expect(splitVoiceName("Francesca - Clear & Friendly")).toEqual({ title: "Francesca", description: "Clear & Friendly" });
+  });
+
+  it("keeps names without a description whole", () => {
+    expect(splitVoiceName("Chill Brian")).toEqual({ title: "Chill Brian", description: null });
+    expect(splitVoiceName(" - Odd")).toEqual({ title: "- Odd", description: null });
+  });
+
+  it("only splits at the first separator", () => {
+    expect(splitVoiceName("Ana - Warm - Calm")).toEqual({ title: "Ana", description: "Warm - Calm" });
   });
 });

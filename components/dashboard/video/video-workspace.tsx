@@ -63,6 +63,9 @@ export type AvatarLookOption = {
 export type OtherAvatarOption = {
   id: string;
   name: string;
+  // A shared-library avatar (Avatar.isPublic), listed apart from the
+  // person's own in the voice picker.
+  isPublic?: boolean;
   looks: { name: string; defaultVoiceId: string | null }[];
 };
 
