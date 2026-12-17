@@ -10,7 +10,7 @@ import { VideoStatusBadge } from "@/components/dashboard/video/video-status-badg
 import { formatDateTime, videoTitle } from "@/lib/video-display";
 import { VIDEO_ASPECT_RATIOS } from "@/lib/validations/video";
 import { NewProjectButton } from "@/components/dashboard/project/new-project-button";
-import { avatarAccessWhere } from "@/lib/avatar-access";
+import { avatarAccessWhere, ownAvatarWhere } from "@/lib/avatar-access";
 import { backgroundsEnabledFor } from "@/lib/backgrounds/access";
 import { lookRecordForHeyGenLook } from "@/lib/backgrounds/media";
 import { pixabayConfigured } from "@/lib/backgrounds/pixabay";
@@ -72,14 +72,19 @@ export default async function AvatarStudioPage({
   const standaloneLook =
     avatar.looks.length === 0 && backgroundsOn ? await lookRecordForHeyGenLook(avatar.heygenAvatarId) : null;
 
-  // For "same voice as X" narration shortcuts — e.g. a photo avatar
-  // borrowing a digital twin's own voice. See lib/video-display.ts's
-  // avatarVoiceShortcuts.
+  // For "use another avatar's voice" shortcuts — e.g. a photo avatar
+  // borrowing a digital twin's own voice. The person's own avatars and the
+  // shared library are both offered, listed apart in the voice picker (see
+  // lib/video-display.ts's avatarVoiceShortcuts). ownAvatarWhere keeps a
+  // shared avatar out of "your avatars" even for the admin account that
+  // nominally owns its row.
   const otherAvatars = await prisma.avatar.findMany({
-    where: { userId: session.user.id, id: { not: avatar.id } },
+    where: { id: { not: avatar.id }, OR: [ownAvatarWhere(session.user.id), { isPublic: true }] },
+    orderBy: { createdAt: "desc" },
     select: {
       id: true,
       name: true,
+      isPublic: true,
       looks: { select: { name: true, defaultVoiceId: true } },
     },
   });

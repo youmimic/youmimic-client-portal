@@ -140,7 +140,12 @@ export function estimatedProgressPercent(elapsedSeconds: number, expectedSeconds
   return Math.max(3, Math.min(PROGRESS_CAP, Math.floor(p)));
 }
 
-export type VoiceShortcut = { voiceId: string; label: string };
+// One quick-pick voice: the voice of another avatar the person can use.
+// `label` is what the picker row shows (the avatar's name, plus the look
+// when that avatar has more than one voice); `voiceName` is what gets saved
+// and shown once picked. `shared` marks avatars from the shared library
+// (Avatar.isPublic) so they can be listed apart from the person's own.
+export type VoiceShortcut = { voiceId: string; label: string; voiceName: string; shared: boolean };
 
 // Lets a narration voice be picked by "which avatar sounds like this" rather
 // than hunting HeyGen's full generic voice catalogue for a name you don't
@@ -150,12 +155,15 @@ export type VoiceShortcut = { voiceId: string; label: string };
 // different default voices (confirmed live: two looks on the same real
 // avatar had different default_voice_id values), so this dedupes by voice
 // id per avatar and only disambiguates by look name when that avatar
-// genuinely has more than one distinct voice.
+// genuinely has more than one distinct voice. A voice already offered (own
+// avatars come first) isn't repeated under another avatar.
 export function avatarVoiceShortcuts(
-  avatars: { id: string; name: string; looks: { name: string; defaultVoiceId?: string | null }[] }[],
+  avatars: { id: string; name: string; isPublic?: boolean; looks: { name: string; defaultVoiceId?: string | null }[] }[],
 ): VoiceShortcut[] {
+  const ordered = [...avatars.filter((a) => !a.isPublic), ...avatars.filter((a) => a.isPublic)];
+  const offered = new Set<string>();
   const shortcuts: VoiceShortcut[] = [];
-  for (const avatar of avatars) {
+  for (const avatar of ordered) {
     const voiceIdToLookName = new Map<string, string>();
     for (const look of avatar.looks) {
       if (look.defaultVoiceId && !voiceIdToLookName.has(look.defaultVoiceId)) {
@@ -163,15 +171,29 @@ export function avatarVoiceShortcuts(
       }
     }
     const distinct = [...voiceIdToLookName.entries()];
-    if (distinct.length === 1) {
-      shortcuts.push({ voiceId: distinct[0][0], label: `Same voice as ${avatar.name}` });
-    } else {
-      for (const [voiceId, lookName] of distinct) {
-        shortcuts.push({ voiceId, label: `Same voice as ${avatar.name} (${lookName})` });
-      }
+    for (const [voiceId, lookName] of distinct) {
+      if (offered.has(voiceId)) continue;
+      offered.add(voiceId);
+      const single = distinct.length === 1;
+      shortcuts.push({
+        voiceId,
+        label: single ? avatar.name : `${avatar.name} (${lookName})`,
+        voiceName: single ? `${avatar.name}'s voice` : `${avatar.name}'s voice (${lookName})`,
+        shared: Boolean(avatar.isPublic),
+      });
     }
   }
   return shortcuts;
+}
+
+// Catalogue names look like "Francesca - Clear & Friendly". Split them so the
+// description isn't cut off: the name on the first line, the description with
+// the language and gender on the second.
+export function splitVoiceName(name: string): { title: string; description: string | null } {
+  const at = name.indexOf(" - ");
+  if (at <= 0) return { title: name.trim(), description: null };
+  const description = name.slice(at + 3).trim();
+  return { title: name.slice(0, at).trim(), description: description || null };
 }
 
 export function videoTitle(video: { title: string | null; script: string }): string {

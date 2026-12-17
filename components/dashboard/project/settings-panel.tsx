@@ -258,6 +258,7 @@ export function VideoSettingsPanel({
             value={projectVoiceValue}
             disabled={disabled}
             shortcuts={avatarVoiceShortcuts(avatars)}
+            defaultHint="Each avatar scene uses its own avatar's voice."
             onChange={(v) => onProjectChange({ defaultVoiceId: v?.id ?? null, defaultVoiceName: v?.name ?? null })}
           />
           <p className="text-xs text-muted-foreground">Used by every scene that doesn&apos;t pick its own voice.</p>
