@@ -5,6 +5,7 @@ import prisma from "@/lib/prisma";
 import { userHasActiveSubscription } from "@/lib/subscription";
 import { getSuspendedEnterpriseName } from "@/lib/enterprise-status";
 import { authenticateUser } from "@/lib/auth/authenticate-user";
+import { needsAccountRecheck } from "@/lib/auth/account-recheck";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   session: {
@@ -22,7 +23,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     }),
   ],
   callbacks: {
-    async jwt({ token, user }) {
+    async jwt({ token, user, trigger }) {
       if (user) {
         token.id = user.id;
         token.roles = user.roles ?? [];
@@ -44,19 +45,29 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         }
       }
 
-      // Re-query mutable user state on every token re-issuance that is NOT a
-      // fresh sign-in (handled above). This runs on two paths:
-      //   1. Explicit session.update() call (trigger === "update") — e.g. post-checkout.
-      //   2. Natural JWT refresh — Auth.js re-issues the cookie once the token's age
-      //      exceeds `updateAge` (default 24 h). trigger is undefined in this case.
+      // Re-read mutable account state (admin role, suspension, legal acceptance,
+      // client mode, subscription, session version). Auth.js runs this callback
+      // on every session check, which for a signed-in user is several times per
+      // page view (proxy, header, page), so the result is reused for
+      // ACCOUNT_RECHECK_MS (lib/auth/account-recheck.ts) via token.accountCheckedAt.
+      // Sign-in and an explicit session.update() (trigger === "update": after
+      // accepting the terms, checkout, switching client mode) always re-read.
+      // Logged-out visitors have no session cookie, so Auth.js never calls this
+      // and public pages make no database query for them.
       //
       // Revocation design: when an admin calls POST /api/admin/users/[id]/revoke-sessions,
       // the DB sessionVersion is incremented. The user's current JWT still holds the old
-      // version. On the next re-issuance (explicit update OR natural 24 h refresh),
-      // this branch detects the mismatch and returns null — Auth.js clears the cookie
-      // and the user must log in again. No per-request DB reads in middleware.
+      // version. On the next re-read (within ACCOUNT_RECHECK_MS) this branch detects the
+      // mismatch and returns null: Auth.js clears the cookie and the user must log in again.
+      // Suspension and admin-role changes reach the session within the same window.
       const userId = token.id as string | undefined;
-      if (userId) {
+      const recheck = needsAccountRecheck({
+        isSignIn: Boolean(user),
+        trigger,
+        checkedAt: token.accountCheckedAt,
+        now: Date.now(),
+      });
+      if (userId && recheck) {
         const dbUser = await prisma.user.findUnique({
           where: { id: userId },
           select: {
@@ -86,6 +97,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           : (await getSuspendedEnterpriseName(userId)) !== null;
         token.sessionVersion = dbUser.sessionVersion;
         token.hasActiveSubscription = await userHasActiveSubscription(userId);
+        token.accountCheckedAt = Date.now();
       }
 
       return token;

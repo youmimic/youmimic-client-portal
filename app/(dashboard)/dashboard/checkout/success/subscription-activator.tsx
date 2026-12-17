@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { useSession } from "next-auth/react";
+import { SESSION_REFRESH } from "@/lib/auth/account-recheck";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 
@@ -20,7 +21,7 @@ export default function SubscriptionActivator() {
     // Best-effort refresh: always redirect even if update() rejects (e.g. network
     // error, direct URL visit). The API layer enforces subscription state via a
     // fresh DB check on every booking request regardless of JWT state.
-    update()
+    update(SESSION_REFRESH)
       .then(() => router.replace(target))
       .catch(() => router.replace(target));
   }, [update, router, searchParams]);

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
+import { SESSION_REFRESH } from "@/lib/auth/account-recheck";
 import { ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -37,7 +38,9 @@ export function AcceptTermsForm({ next }: { next: string }) {
       }
       // Refreshes the JWT with the new hasAcceptedLegal value so the redirect
       // target's own proxy check passes immediately, without a fresh login.
-      await update();
+      // update() with no argument is a plain GET that Auth.js doesn't treat as an
+      // update, so the account wouldn't be re-read (see lib/auth/account-recheck.ts).
+      await update(SESSION_REFRESH);
       router.push(next);
       router.refresh();
     } catch (e) {

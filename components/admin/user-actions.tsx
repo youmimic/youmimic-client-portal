@@ -346,8 +346,8 @@ export function UserActions({ userId, isSuspended }: { userId: string; isSuspend
             <DialogTitle>Sign Out All Sessions</DialogTitle>
             <DialogDescription>
               This will revoke the user&apos;s sessions. They will be signed
-              out the next time their session refreshes (within 24 hours) or
-              when they next open the app.
+              out within a minute if they&apos;re using the app, or as soon as
+              they next open it.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
