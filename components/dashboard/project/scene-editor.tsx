@@ -244,6 +244,13 @@ function VoiceField({
               ? "Avatar's own voice (default)"
               : "No voice chosen"
         }
+        defaultHint={
+          defaults.defaultVoiceId
+            ? "The voice set for the whole project in Video settings."
+            : isAvatarScene
+              ? "The voice that comes with this avatar."
+              : "This scene needs a voice. Pick one below or set a project voice."
+        }
         onChange={(v) => onSettingsChange({ voiceId: v?.id ?? null, voiceName: v?.name ?? null })}
       />
       {!resolved.voiceInherited && (
