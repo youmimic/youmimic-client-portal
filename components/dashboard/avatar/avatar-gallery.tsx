@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { AiLooksPanel, type AiLookUsageView } from "@/components/dashboard/avatar/ai-looks-panel";
+import type { LookPreset } from "@/lib/looks/presets";
 
 export type GalleryLook = {
   id: string;
@@ -15,6 +17,9 @@ export type GalleryLook = {
   status: string;
   previewUrl: string | null;
   videoUrl: string | null;
+  source?: "FILMED" | "AI";
+  prompt?: string | null;
+  generationError?: string | null;
 };
 
 export type GalleryAvatar = {
@@ -29,6 +34,8 @@ export type GalleryAvatar = {
   usable: boolean;
   looks: GalleryLook[];
   videoCount: number;
+  // Set only on the client's own avatars while AI looks are available to them.
+  aiLookUsage?: AiLookUsageView;
 };
 
 type Filter = "ALL" | "READY" | "PREPARING";
@@ -83,7 +90,15 @@ function StatusPill({ view }: { view: StatusView }) {
   );
 }
 
-function AvatarCard({ avatar, introVideos }: { avatar: GalleryAvatar; introVideos: boolean }) {
+function AvatarCard({
+  avatar,
+  introVideos,
+  lookPresets,
+}: {
+  avatar: GalleryAvatar;
+  introVideos: boolean;
+  lookPresets?: LookPreset[];
+}) {
   // Which clip is playing in the media area: the avatar's main intro or one
   // look's own clip. null shows the still preview.
   const [playing, setPlaying] = useState<{ url: string; label: string } | null>(null);
@@ -231,6 +246,28 @@ function AvatarCard({ avatar, introVideos }: { avatar: GalleryAvatar; introVideo
           </div>
         )}
 
+        {lookPresets && avatar.aiLookUsage && (
+          <AiLooksPanel
+            avatarId={avatar.id}
+            avatarName={avatar.name}
+            looks={avatar.looks
+              .filter((l) => l.source === "AI")
+              .map((l) => ({
+                id: l.id,
+                name: l.name,
+                status: l.status,
+                previewUrl: l.previewUrl,
+                prompt: l.prompt ?? null,
+                generationError: l.generationError ?? null,
+              }))}
+            usage={avatar.aiLookUsage}
+            presets={lookPresets}
+            filmedLooks={avatar.looks
+              .filter((l) => l.source !== "AI" && l.status === "ready")
+              .map((l) => ({ id: l.id, name: l.name, previewUrl: l.previewUrl }))}
+          />
+        )}
+
         <p className="text-xs text-muted-foreground">
           {avatar.videoCount === 0 ? (
             "No videos yet"
@@ -259,8 +296,17 @@ function AvatarCard({ avatar, introVideos }: { avatar: GalleryAvatar; introVideo
 }
 
 // introVideos false (the shared avatars section): no "Watch intro" button,
-// and looks show as plain thumbnails instead of play buttons.
-export function AvatarGallery({ avatars, introVideos = true }: { avatars: GalleryAvatar[]; introVideos?: boolean }) {
+// and looks show as plain thumbnails instead of play buttons. lookPresets is
+// passed only for the client's own avatars when AI looks are available.
+export function AvatarGallery({
+  avatars,
+  introVideos = true,
+  lookPresets,
+}: {
+  avatars: GalleryAvatar[];
+  introVideos?: boolean;
+  lookPresets?: LookPreset[];
+}) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("ALL");
 
@@ -342,7 +388,7 @@ export function AvatarGallery({ avatars, introVideos = true }: { avatars: Galler
         <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {visible.map((avatar) => (
             <li key={avatar.id}>
-              <AvatarCard avatar={avatar} introVideos={introVideos} />
+              <AvatarCard avatar={avatar} introVideos={introVideos} lookPresets={lookPresets} />
             </li>
           ))}
         </ul>

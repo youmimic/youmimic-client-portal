@@ -153,11 +153,17 @@ export function tidyScript(text: string): string {
   );
 }
 
-async function callOpenRouter(prompt: string): Promise<GenerateScriptResult> {
+// The one OpenRouter chat call, shared by script writing and the AI-look
+// safety check (lib/ai/check-look-prompt.ts). Returns the reply text, or why
+// there isn't one; callers turn that into their own wording.
+export type OpenRouterResult =
+  | { ok: true; text: string }
+  | { ok: false; reason: "not_configured" | "timeout" | "unreachable" | "empty" }
+  | { ok: false; reason: "api_error"; message: string | null };
+
+export async function openRouterComplete(prompt: string, timeoutMs = REQUEST_TIMEOUT_MS): Promise<OpenRouterResult> {
   const apiKey = process.env.OPENROUTER_API_KEY;
-  if (!apiKey) {
-    return { ok: false, error: "AI script generation isn't configured yet." };
-  }
+  if (!apiKey) return { ok: false, reason: "not_configured" };
 
   let res: Response;
   try {
@@ -172,10 +178,10 @@ async function callOpenRouter(prompt: string): Promise<GenerateScriptResult> {
         // that don't support this simply ignore it.
         reasoning: { effort: "low" },
       }),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (err) {
-    return { ok: false, error: isTimeout(err) ? TIMEOUT_ERROR : "Couldn't reach the script generator. Please try again." };
+    return { ok: false, reason: isTimeout(err) ? "timeout" : "unreachable" };
   }
 
   let json: { choices?: { message?: { content?: string } }[]; error?: { message?: string } } | null = null;
@@ -184,19 +190,31 @@ async function callOpenRouter(prompt: string): Promise<GenerateScriptResult> {
   } catch (err) {
     // The timeout also covers reading the body: a reasoning model can send
     // its headers and then keep thinking past the deadline.
-    if (isTimeout(err)) return { ok: false, error: TIMEOUT_ERROR };
+    if (isTimeout(err)) return { ok: false, reason: "timeout" };
   }
 
-  if (!res.ok) {
-    return { ok: false, error: json?.error?.message ?? "Something went wrong generating that script." };
-  }
+  if (!res.ok) return { ok: false, reason: "api_error", message: json?.error?.message ?? null };
 
-  const raw = json?.choices?.[0]?.message?.content?.trim();
-  if (!raw) {
-    return { ok: false, error: "The generator didn't return a script. Please try again." };
-  }
+  const text = json?.choices?.[0]?.message?.content?.trim();
+  if (!text) return { ok: false, reason: "empty" };
+  return { ok: true, text };
+}
 
-  return { ok: true, script: tidyScript(raw) };
+async function callOpenRouter(prompt: string): Promise<GenerateScriptResult> {
+  const result = await openRouterComplete(prompt);
+  if (result.ok) return { ok: true, script: tidyScript(result.text) };
+  switch (result.reason) {
+    case "not_configured":
+      return { ok: false, error: "AI script generation isn't configured yet." };
+    case "timeout":
+      return { ok: false, error: TIMEOUT_ERROR };
+    case "unreachable":
+      return { ok: false, error: "Couldn't reach the script generator. Please try again." };
+    case "api_error":
+      return { ok: false, error: result.message ?? "Something went wrong generating that script." };
+    case "empty":
+      return { ok: false, error: "The generator didn't return a script. Please try again." };
+  }
 }
 
 export async function generateVideoScript(topic: string): Promise<GenerateScriptResult> {

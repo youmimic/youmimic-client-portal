@@ -1,6 +1,10 @@
 # HANDOFF.md
 
-## Session: Neon compute, hourly jobs — 2026-12-14 (latest)
+## Session: Clients make AI looks — 2026-12-20 (latest)
+
+Branch `feature/ai-looks-au` off `main`: the Canadian commit `cac556f` cherry-picked (full detail in that branch's HANDOFF and `updates/2026-12-20-ai-looks.md`). Clients make AI looks of their own avatars from a style or their own description, optionally with up to 3 photos (tick box: they own them, no other person in them), from one of their ready filmed looks (`POST /v3/avatars` type `prompt`, about US$1 a look). Limits per avatar: Small Business 2 kept / 4 a month, Mid Market 5 / 10, Corporate 20 / 40. Launch switch "AI looks for clients" on the admin Backgrounds card, off; admins can use it now. Description word filter; the AI review only runs with `LOOK_PROMPT_AI_REVIEW=on`. Dashboard Christmas banner (1 Dec to 7 Jan) with Neil's message and a one-click Christmas look; the two Aussie summer styles come first. Main has no `lib/market.ts`, so `lib/looks/presets.ts` here defines the market type itself and defaults to AU (the Canadian branch reads `currentMarket()`). **Two additive migrations, `20261220120000_ai_looks` and `20261220130000_ai_look_reference_images`, must be applied to the Australian production database before this deploys** (Canada and the dev branch already have them).
+
+## Session: Neon compute, hourly jobs — 2026-12-14
 
 Branch `fix/neon-compute-crons`, no migration. The production Neon project (free plan, 100 CU-hours a month) had used 82 CU-hours by 14 December: exactly the smallest compute (0.25 CU) awake 24/7 since 1 December, when PR #7 added a per-minute cron. Neon only sleeps after 5 idle minutes, so any job more frequent than that keeps it awake. `videos/overlay`, `looks/cutouts` and `videos/actual-cost` now all run hourly on the hour (`0 * * * *`), so they wake the database together, about 24 short wakes a day. Effect: a finished avatar-on-slides render can wait up to an hour to be collected (clips still advance straight away through the HeyGen webhook); cut-outs and actual costs appear later. All timeouts only apply to unfinished work, so hourly checks don't cause false failures. Admin texts updated. The Canadian Neon project will run the same jobs. Paid Neon plan costs being worked out for Neil. Detail in `updates/2026-12-14-neon-compute-crons.md`.
 

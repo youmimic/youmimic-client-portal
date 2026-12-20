@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { AvatarGallery, type GalleryAvatar } from "@/components/dashboard/avatar/avatar-gallery";
 import { syncAvatarFromHeyGen, syncAvatarLookFromHeyGen, rollupAvatarDisplay } from "@/lib/heygen/sync";
 import { ownAvatarWhere } from "@/lib/avatar-access";
+import { aiLooksEnabledFor, aiLookUsageFor, formatResetDate, type AiLookUsage } from "@/lib/looks/ai-looks";
+import { visiblePresets } from "@/lib/looks/presets";
 
 export const metadata = {
   title: "Avatars | YouMimic Portal",
@@ -20,7 +22,17 @@ async function fetchAvatars(userId: string) {
       enterprise: { select: { name: true } },
       looks: {
         orderBy: { name: "asc" },
-        select: { id: true, heygenLookId: true, name: true, status: true, previewUrl: true, videoUrl: true },
+        select: {
+          id: true,
+          heygenLookId: true,
+          name: true,
+          status: true,
+          previewUrl: true,
+          videoUrl: true,
+          source: true,
+          prompt: true,
+          generationError: true,
+        },
       },
       _count: { select: { generatedVideos: true } },
     },
@@ -38,7 +50,17 @@ async function fetchPublicAvatars() {
       enterprise: { select: { name: true } },
       looks: {
         orderBy: { name: "asc" },
-        select: { id: true, heygenLookId: true, name: true, status: true, previewUrl: true, videoUrl: true },
+        select: {
+          id: true,
+          heygenLookId: true,
+          name: true,
+          status: true,
+          previewUrl: true,
+          videoUrl: true,
+          source: true,
+          prompt: true,
+          generationError: true,
+        },
       },
       _count: { select: { generatedVideos: true } },
     },
@@ -48,7 +70,7 @@ async function fetchPublicAvatars() {
 
 type AvatarRow = Awaited<ReturnType<typeof fetchAvatars>>[number];
 
-function toGalleryAvatar(avatar: AvatarRow): GalleryAvatar {
+function toGalleryAvatar(avatar: AvatarRow, aiUsage?: AiLookUsage): GalleryAvatar {
   const hasLooks = avatar.looks.length > 0;
   const rollup = hasLooks ? rollupAvatarDisplay(avatar.looks) : null;
   const status = rollup?.status ?? avatar.status;
@@ -67,8 +89,20 @@ function toGalleryAvatar(avatar: AvatarRow): GalleryAvatar {
       status: l.status,
       previewUrl: l.previewUrl,
       videoUrl: l.videoUrl,
+      source: l.source,
+      prompt: l.prompt,
+      generationError: l.generationError,
     })),
     videoCount: avatar._count.generatedVideos,
+    aiLookUsage: aiUsage
+      ? {
+          kept: aiUsage.kept,
+          keptLimit: aiUsage.limits.kept,
+          madeThisPeriod: aiUsage.madeThisPeriod,
+          perMonth: aiUsage.limits.perMonth,
+          resetsOn: formatResetDate(aiUsage.resetsAt),
+        }
+      : undefined,
   };
 }
 
@@ -121,15 +155,21 @@ export default async function AvatarsPage() {
   const session = await auth();
   if (!session?.user) redirect("/login");
 
-  const [dbAvatars, dbPublicAvatars] = await Promise.all([
+  const [dbAvatars, dbPublicAvatars, aiLooksOn] = await Promise.all([
     fetchAvatars(session.user.id),
     fetchPublicAvatars(),
+    aiLooksEnabledFor(session.user.id),
   ]);
-  const avatars = (await withLiveHeyGenStatus(dbAvatars)).map(toGalleryAvatar);
+  const liveAvatars = await withLiveHeyGenStatus(dbAvatars);
+  // Counted after the live sync, so a look that just failed already frees
+  // its slot.
+  const aiUsage = aiLooksOn ? await aiLookUsageFor(session.user.id, liveAvatars.map((a) => a.id)) : {};
+  const avatars = liveAvatars.map((a) => toGalleryAvatar(a, aiUsage[a.id]));
+  const lookPresets = aiLooksOn ? visiblePresets() : undefined;
   // Shared avatars show their photo and looks only, no intro clips (owner's
   // call, 2026-11-26). The clip links are dropped here so they never reach
   // the page at all, rather than only being hidden.
-  const publicAvatars = (await withLiveHeyGenStatus(dbPublicAvatars)).map(toGalleryAvatar).map((a) => ({
+  const publicAvatars = (await withLiveHeyGenStatus(dbPublicAvatars)).map((a) => toGalleryAvatar(a)).map((a) => ({
     ...a,
     introVideoUrl: null,
     looks: a.looks.map((l) => ({ ...l, videoUrl: null })),
@@ -177,7 +217,7 @@ export default async function AvatarsPage() {
           </CardContent>
         </Card>
       ) : (
-        <AvatarGallery avatars={avatars} />
+        <AvatarGallery avatars={avatars} lookPresets={lookPresets} />
       )}
 
       {publicAvatars.length > 0 && (

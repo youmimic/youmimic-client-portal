@@ -184,6 +184,65 @@ export async function getHeyGenAvatarLook(lookId: string): Promise<HeyGenAvatarL
   return heygenFetch<HeyGenAvatarLook>(`/v3/avatars/looks/${encodeURIComponent(lookId)}`);
 }
 
+// POST /v3/avatars with type "prompt": a new look of the same person from a
+// text description, starting from one of their existing looks (avatar_id).
+// Checked with a fake avatar_id on 2026-12-20: `name` is required, and
+// aspect_ratio must be one of auto, 16:9, 9:16, 1:1, 4:5, 5:4; an unknown
+// avatar_id is refused with 404 avatar_not_found, which costs nothing. An
+// accepted request is charged straight away (1 credit, US$1.00, from our own
+// request log on 2026-11-18). Async: poll GET /v3/avatars/looks/{id}. The
+// Idempotency-Key makes a retried request return the same job instead of
+// charging again. The docs give the new look under avatar_item; the other
+// shapes are read too in case the response nests it differently.
+export async function createHeyGenPromptLook(params: {
+  referenceLookId: string;
+  name: string;
+  prompt: string;
+  aspectRatio: "16:9" | "9:16";
+  idempotencyKey: string;
+  // Up to 3 public image URLs that guide the look (`reference_images`).
+  referenceImageUrls?: string[];
+}): Promise<{ lookId: string }> {
+  const data = await heygenFetch<{
+    avatar_item?: { id?: string };
+    looks?: { id?: string }[];
+    id?: string;
+    look_id?: string;
+  }>(
+    "/v3/avatars",
+    {
+      method: "POST",
+      headers: { "Idempotency-Key": params.idempotencyKey },
+      body: JSON.stringify({
+        type: "prompt",
+        name: params.name,
+        avatar_id: params.referenceLookId,
+        prompt: params.prompt,
+        aspect_ratio: params.aspectRatio,
+        ...(params.referenceImageUrls?.length
+          ? { reference_images: params.referenceImageUrls.map((url) => ({ type: "url", url })) }
+          : {}),
+      }),
+    },
+    30000,
+  );
+  const lookId = data?.avatar_item?.id ?? data?.looks?.[0]?.id ?? data?.look_id ?? data?.id;
+  if (!lookId) throw new HeyGenApiError("The video service didn't return the new look's id.");
+  return { lookId };
+}
+
+// DELETE /v3/avatars/looks/{look_id}. The route exists (a fake id returned
+// 404 resource_not_found "Avatar look not found" on 2026-12-20). Only used
+// for the client's own AI looks; a look that's already gone counts as done.
+export async function deleteHeyGenLook(lookId: string): Promise<void> {
+  try {
+    await heygenFetch<unknown>(`/v3/avatars/looks/${encodeURIComponent(lookId)}`, { method: "DELETE" });
+  } catch (err) {
+    if (err instanceof HeyGenApiError && err.status === 404) return;
+    throw err;
+  }
+}
+
 export async function getHeyGenAvatar(avatarId: string): Promise<HeyGenAvatar> {
   return heygenFetch<HeyGenAvatar>(`/v3/avatars/${encodeURIComponent(avatarId)}`);
 }

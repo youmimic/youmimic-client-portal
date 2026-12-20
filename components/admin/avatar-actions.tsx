@@ -88,6 +88,11 @@ type Look = {
   backgroundRemoval: string;
   cutoutStatus: string;
   cutoutUrl: string | null;
+  // AI looks are made by the client from a description (lib/looks/ai-looks.ts).
+  source?: string;
+  prompt?: string | null;
+  // Photos the client added to guide it (they confirmed they own them).
+  referenceImageUrls?: string[];
 };
 
 type Avatar = {
@@ -152,12 +157,40 @@ function SortableLookRow({
         )}
         <AvatarThumbnail previewUrl={look.previewUrl} name={look.name} />
         <div className="min-w-0">
-          <div className="truncate">{look.name}</div>
+          <div className="flex items-center gap-1.5 truncate">
+            {look.name}
+            {look.source === "AI" && (
+              <span
+                className="rounded-full bg-violet-100 px-1.5 py-0.5 text-[10px] font-medium text-violet-800 dark:bg-violet-900/30 dark:text-violet-300"
+                title={look.prompt ? `Made by the client from: ${look.prompt}` : "Made by the client"}
+              >
+                AI look
+              </span>
+            )}
+          </div>
           <div className="text-xs text-muted-foreground">
             <span className={STATUS_CLASS[look.status] ?? ""}>{STATUS_LABEL[look.status] ?? look.status}</span>
             {" · "}
             <span className="font-mono truncate">{look.heygenLookId}</span>
           </div>
+          {look.source === "AI" && (look.referenceImageUrls?.length ?? 0) > 0 && (
+            <div className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+              Client photos:
+              {look.referenceImageUrls!.map((url, i) => (
+                <a
+                  key={url}
+                  href={url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block h-7 w-7 overflow-hidden rounded ring-1 ring-foreground/10 hover:ring-primary"
+                  title={`Open client photo ${i + 1}`}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element -- small admin thumbnail of a Blob URL */}
+                  <img src={url} alt={`Client photo ${i + 1}`} className="h-full w-full object-cover" />
+                </a>
+              ))}
+            </div>
+          )}
           {canManage && (
             <div className="mt-1">
               <LookBackgroundSelect lookId={look.id} lookName={look.name} initial={look.backgroundRemoval} />

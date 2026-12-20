@@ -142,6 +142,8 @@ model User {
   adminLogsAsTarget       AdminLog[]               @relation("AdminLogTarget")
   bookingNotesAuthored    BookingNote[]
   usageLedgerEntries      UsageLedgerEntry[]
+  aiLooksCreated          AvatarLook[]             @relation("AvatarLookCreatedBy")
+  aiLookGenerations       AiLookGeneration[]
 
   @@map("users")
 }
@@ -564,11 +566,12 @@ model Avatar {
   // lib/projects/rules.ts, which gates the UI control on this value.
   avatarType String?
 
-  user            User             @relation(fields: [userId], references: [id])
-  enterprise      Enterprise?      @relation(fields: [enterpriseId], references: [id])
-  subscriptions   Subscription[]
-  generatedVideos GeneratedVideo[]
-  looks           AvatarLook[]
+  user              User               @relation(fields: [userId], references: [id])
+  enterprise        Enterprise?        @relation(fields: [enterpriseId], references: [id])
+  subscriptions     Subscription[]
+  generatedVideos   GeneratedVideo[]
+  looks             AvatarLook[]
+  aiLookGenerations AiLookGeneration[]
 
   @@index([userId])
   @@index([enterpriseId])
@@ -621,11 +624,56 @@ model AvatarLook {
   cutoutError         String?
   cutoutUpdatedAt     DateTime?
 
+  // FILMED: from a capture session, added by our team (every look before
+  // 2026-12-20). AI: made by the client from a text description through the
+  // provider's prompt-to-look call (lib/looks/ai-looks.ts), counted against
+  // the plan's AI-look limits (lib/pricing/plans.ts aiLookLimitsFor).
+  source                     LookSource @default(FILMED)
+  // AI looks only: the description sent (after the safety check) and which
+  // style it started from (lib/looks/presets.ts), for the client and admins.
+  prompt                     String?
+  presetKey                  String?
+  createdByUserId            String?
+  // The provider's reason when an AI look failed, shown to the client.
+  generationError            String?
+  // Photos the client added to guide an AI look (our Blob store), and when
+  // they confirmed they own them and no other person appears in them.
+  referenceImageUrls         String[]   @default([])
+  referenceRightsConfirmedAt DateTime?
+
   avatar          Avatar           @relation(fields: [avatarId], references: [id], onDelete: Cascade)
+  createdBy       User?            @relation("AvatarLookCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
   generatedVideos GeneratedVideo[]
 
   @@index([avatarId, sortOrder])
   @@map("avatar_looks")
+}
+
+enum LookSource {
+  FILMED
+  AI
+}
+
+// One row per AI look the provider accepted (and charged for). Kept when the
+// look itself is deleted, so the monthly limit can't be got around by
+// deleting and remaking — the same reason UsageLedgerEntry is kept apart from
+// GeneratedVideo. refunded marks looks the provider reported as failed, which
+// don't count against the month.
+model AiLookGeneration {
+  id           String   @id @default(cuid())
+  userId       String
+  avatarId     String
+  heygenLookId String   @unique
+  periodStart  DateTime
+  periodEnd    DateTime
+  refunded     Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  avatar Avatar @relation(fields: [avatarId], references: [id], onDelete: Cascade)
+
+  @@index([avatarId, periodStart])
+  @@map("ai_look_generations")
 }
 
 enum BackgroundRemovalSupport {

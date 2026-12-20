@@ -9,7 +9,7 @@ import { cutoutSummary, queueAllMissingCutouts } from "@/lib/backgrounds/cutouts
 
 // Admin controls for custom backgrounds and cut-out previews:
 //   GET   -> the two switches and the cut-out counts
-//   PATCH -> { backgroundsForClients?, autoCutouts?, avatarOnSlidesForClients? }
+//   PATCH -> { backgroundsForClients?, autoCutouts?, avatarOnSlidesForClients?, aiLooksForClients? }
 //   POST  -> { action: "queue-all" } queues every ready look without a cut-out
 async function requireAdmin() {
   const session = await auth();
@@ -32,6 +32,7 @@ const patchSchema = z
     backgroundsForClients: z.boolean().optional(),
     autoCutouts: z.boolean().optional(),
     avatarOnSlidesForClients: z.boolean().optional(),
+    aiLooksForClients: z.boolean().optional(),
   })
   .strict()
   .refine((v) => Object.keys(v).length > 0, "Nothing to change");
@@ -42,7 +43,7 @@ export async function PATCH(req: Request) {
   const parsed = patchSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Validation failed" }, { status: 422 });
 
-  for (const [key, value] of Object.entries(parsed.data) as ["backgroundsForClients" | "autoCutouts" | "avatarOnSlidesForClients", boolean][]) {
+  for (const [key, value] of Object.entries(parsed.data) as ["backgroundsForClients" | "autoCutouts" | "avatarOnSlidesForClients" | "aiLooksForClients", boolean][]) {
     await setSetting(key, value, guard.userId);
     await writeAuditLog({
       adminUserId: guard.userId,
