@@ -5,7 +5,7 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 type Summary = { none: number; queued: number; rendering: number; ready: number; failed: number; notPossible: number };
-type Settings = { backgroundsForClients: boolean; autoCutouts: boolean; avatarOnSlidesForClients: boolean };
+type Settings = { backgroundsForClients: boolean; autoCutouts: boolean; avatarOnSlidesForClients: boolean; aiLooksForClients: boolean };
 
 // Admin controls for custom backgrounds and cut-out previews: the launch
 // switch, automatic cut-outs for new looks, the backfill button and live
@@ -139,6 +139,17 @@ export function BackgroundsAdminCard({ canManage }: { canManage: boolean }) {
           checked={settings.avatarOnSlidesForClients}
           disabled={!canManage || busy !== null}
           onChange={(v) => void toggle("avatarOnSlidesForClients", v)}
+        />
+        <Switch
+          label="AI looks for clients"
+          description={
+            settings.aiLooksForClients
+              ? "On: clients can make new looks of their own avatars from a description. Each costs about US$1."
+              : "Off: only admins can make AI looks, so you can try them on the live site first."
+          }
+          checked={settings.aiLooksForClients}
+          disabled={!canManage || busy !== null}
+          onChange={(v) => void toggle("aiLooksForClients", v)}
         />
       </div>
 

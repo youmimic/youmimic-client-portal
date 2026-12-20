@@ -13,6 +13,9 @@ const DEFAULTS = {
   // Launch switch: while off, only admins see and can use avatar on slides
   // (lib/projects/overlay/).
   avatarOnSlidesForClients: false,
+  // Launch switch: while off, only admins see and can make AI looks
+  // (lib/looks/ai-looks.ts).
+  aiLooksForClients: false,
 } as const;
 
 export type SettingKey = keyof typeof DEFAULTS;

@@ -1,4 +1,5 @@
 import prisma from "@/lib/prisma";
+import { recordAiLookFailure } from "@/lib/looks/ai-looks";
 import { getHeyGenAvatar, getHeyGenAvatarLook, HeyGenApiError, type HeyGenAvatar, type HeyGenAvatarLook } from "@/lib/heygen";
 
 export type AvatarSyncResult =
@@ -51,6 +52,12 @@ export async function syncAvatarLookFromHeyGen(
         ...(mappedStatus ? { status: mappedStatus } : {}),
       },
     });
+
+    // A client's AI look that failed keeps its reason and stops counting
+    // against the month (a no-op for filmed looks, which have no row there).
+    if (mappedStatus === "failed") {
+      await recordAiLookFailure(heygenLookId, look.error?.message ?? null);
+    }
 
     return {
       ok: true,

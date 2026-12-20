@@ -78,3 +78,26 @@ export function maxAvatarsFor(planType: "MID_MARKET" | "SMALL_BUSINESS", billing
 export function platformFeeCentsFor(planType: "MID_MARKET" | "SMALL_BUSINESS", billingTerm: BillingTermKey): number {
   return planType === "MID_MARKET" ? midMarketByTerm[billingTerm].priceCents : smallBusinessByTerm[billingTerm].priceCents;
 }
+
+// AI looks a client can make for each of their own avatars (owner's
+// decision, 2026-12-20): `kept` is how many can exist at once (deleting one
+// frees a slot), `perMonth` how many can be made in one billing period,
+// counting looks later deleted. Corporate has no plan type of its own: it is
+// the sales-assisted ENTERPRISE and admin-tracked LEGACY subscriptions.
+// CREATOR is treated like Small Business. Each look costs about US$1.
+export type AiLookLimits = { kept: number; perMonth: number };
+
+export function aiLookLimitsFor(planType: string | null | undefined): AiLookLimits {
+  switch (planType) {
+    case "SMALL_BUSINESS":
+    case "CREATOR":
+      return { kept: 2, perMonth: 4 };
+    case "MID_MARKET":
+      return { kept: 5, perMonth: 10 };
+    case "ENTERPRISE":
+    case "LEGACY":
+      return { kept: 20, perMonth: 40 };
+    default:
+      return { kept: 0, perMonth: 0 };
+  }
+}

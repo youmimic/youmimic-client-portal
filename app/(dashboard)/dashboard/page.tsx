@@ -27,6 +27,9 @@ import { refreshIfInProgress } from "@/lib/heygen/generate-video";
 import { formatShortDate } from "@/lib/format";
 import { expectedRenderSeconds, videoTitle, type VideoEngineValue } from "@/lib/video-display";
 import { cn } from "@/lib/utils";
+import { ChristmasBanner, type ChristmasAvatarOption } from "@/components/dashboard/christmas-banner";
+import { aiLooksEnabledFor, formatResetDate, lookStartOptions, type LookStartOption } from "@/lib/looks/ai-looks";
+import { visiblePresets } from "@/lib/looks/presets";
 
 export const metadata = {
   title: "Dashboard | YouMimic Portal",
@@ -56,6 +59,31 @@ const RECENT_VIDEO_SELECT = {
   avatar: { select: { name: true } },
 } as const;
 
+
+function christmasOption(a: LookStartOption): ChristmasAvatarOption {
+  const { limits, kept, madeThisPeriod, resetsAt } = a.usage;
+  const blockedReason =
+    limits.kept === 0
+      ? "New looks aren't included in your plan."
+      : kept >= limits.kept
+        ? "All AI-look slots are used. Delete one on the Avatars page."
+        : madeThisPeriod >= limits.perMonth
+          ? `No new looks left this month. More from ${formatResetDate(resetsAt)}.`
+          : null;
+  return { id: a.id, name: a.name, previewUrl: a.previewUrl, filmedLooks: a.filmedLooks, blockedReason };
+}
+
+// The Christmas banner shows while the Christmas style is offered, to anyone
+// who can make AI looks (everyone once the launch switch is on).
+async function christmasBannerData(userId: string) {
+  const styles = visiblePresets()
+    .filter((p) => p.key.startsWith("christmas-"))
+    .map(({ key, name, blurb, prompt }) => ({ key, name, blurb, prompt }));
+  if (styles.length === 0 || !(await aiLooksEnabledFor(userId))) return null;
+  const options = await lookStartOptions(userId);
+  return { styles, avatars: options.map(christmasOption) };
+}
+
 export default async function DashboardPage({
   searchParams,
 }: {
@@ -66,6 +94,7 @@ export default async function DashboardPage({
   const fullName = session?.user?.name ?? session?.user?.email ?? "there";
   const firstName = fullName.split(" ")[0] || fullName;
   const { joined } = await searchParams;
+  const christmas = userId ? await christmasBannerData(userId) : null;
 
   const [enterprise, initialVideoRows, videoCount, initialInProgressCount, projects, avatars, upcoming, bookingCount] = userId
     ? await Promise.all([
@@ -173,6 +202,10 @@ export default async function DashboardPage({
           </>
         }
       />
+
+      {christmas && (
+        <ChristmasBanner styles={christmas.styles} avatars={christmas.avatars} />
+      )}
 
       {/* At a glance */}
       <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
